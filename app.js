@@ -347,7 +347,7 @@ function renderGov(g){
 }
 function renderStation(key){
  var n=MW.NODES[key];if(!n)return;
- var list=(ADJ[key]||[]).map(function(e){var t=MW.NODES[e.b]||{};
+ var list=(MW.ADJ[key]||[]).map(function(e){var t=MW.NODES[e.b]||{};
   return {n:t.n||e.b,km:e.km,f:e.f,c:e.c,m:e.m,k:e.b};})
   .filter(function(x){return x.m!=='walk';})
   .sort(function(x,y){return x.km-y.km;});

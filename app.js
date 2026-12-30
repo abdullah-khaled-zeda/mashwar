@@ -128,12 +128,63 @@ function renderHome(){
  '<input type="search" id="qdest" placeholder="اكتب اسم المدينة أو القرية" oninput="UI.searchDest()">'+
  '<div id="sdest" class="sugg hidden"></div>'+
  '<div class="chips">'+['أبو حماد','الزقازيق','القاهرة','ديرب نجم','المنصورة','الإسكندرية']
-   .map(function(c){return '<button class="chip" onclick="UI.pickDest(\''+c+'\')">'+c+'</button>';}).join('')+'</div></div>'+
+   .map(function(c){return '<button class="chip" onclick="UI.pickDest(\''+c+'\')">'+c+'</button>';}).join('')+'</div>'+
+ '<div id="goWrap" style="margin-top:10px;display:none"><button class="btn primary" style="width:100%" onclick="UI.goNow()">شوف المشوار</button></div></div>'+
  '<div id="result"></div>'+
  '<div class="card"><h2>آخر مشاوير</h2><div id="recent" class="muted">لسه مفيش مشاوير.</div></div>';
  showRecent();
  if(S.start)setStartLabel();
  if(S.dest&&el('qdest'))el('qdest').value=nodeName(S.dest);
+ updateGoBtn();
+}
+function startMsg(t){if(el('startnow'))el('startnow').innerHTML=t;}
+function updateGoBtn(){
+ var w=el('goWrap'); if(!w)return;
+ var hasDest=S.dest||((el('qdest')||{}).value||'').trim();
+ var hasStart=S.start||((el('qstart')||{}).value||'').trim();
+ w.style.display=(hasDest&&hasStart)?'':'none';
+}
+function resolveStartFromText(){
+ var q=((el('qstart')||{}).value||'').trim();
+ if(!q)return false;
+ var res=citySearch(q);
+ if(!res.length)return false;
+ var r=res[0];
+ if(r.k.charAt(0)==='p'){var pl=r.pl;MW.NODES[r.k]={k:r.k,n:pl[0],type:'place',lat:pl[2],lng:pl[3],c:r.hub};
+  S.start=r.k;S.startLabel=pl[0]+' — '+PG[pl[1]];}
+ else{S.start=r.k;S.startLabel=r.t;}
+ S.geo=null;S.lm=null;setStartLabel();return true;
+}
+function resolveDestFromText(){
+ var q=((el('qdest')||{}).value||'').trim();
+ if(!q)return false;
+ var res=citySearch(q,S.gov);
+ if(!res.length)return false;
+ var r=res[0];
+ if(r.k.charAt(0)==='p'){var pl=r.pl;MW.NODES[r.k]={k:r.k,n:pl[0],type:'place',lat:pl[2],lng:pl[3],c:r.hub};
+  S.dest=r.k;S.destPl=pl;}
+ else{S.dest=r.k;S.destPl=null;}
+ return true;
+}
+function goNow(){
+ if(!S.start&&!resolveStartFromText()){
+  startMsg('مش لاقي المكان ده، جرّب اسم تاني.');
+  el('result').innerHTML='';
+  return;
+ }
+ if(!S.dest&&!resolveDestFromText()){
+  el('result').innerHTML='<div class="card"><p class="muted">مش لاقي المكان ده، جرّب اسم تاني.</p></div>';
+  return;
+ }
+ go();
+}
+function toast(msg){
+ var t=document.getElementById('mw-toast');
+ if(!t){t=document.createElement('div');t.id='mw-toast';document.body.appendChild(t);}
+ t.textContent=msg;
+ t.style.cssText='position:fixed;bottom:88px;left:50%;transform:translateX(-50%);background:#7fe6d6;color:#0b1a18;'+
+  'font-weight:800;font-size:14px;padding:11px 20px;border-radius:12px;z-index:99;box-shadow:0 8px 24px rgba(0,0,0,.45)';
+ clearTimeout(t._h);t._h=setTimeout(function(){if(t)t.remove();},2400);
 }
 function setStartLabel(){var t='انت في: '+S.startLabel;if(S.geo)t+=' — '+S.geo;
  if(el('startnow'))el('startnow').innerHTML=t;}
@@ -152,14 +203,31 @@ function saveRecent(rec){
 }
 function searchStart(){
  var q=el('qstart').value,res=citySearch(q),box=el('sstart');
- if(!res.length){box.classList.add('hidden');return;}
+ updateGoBtn();
+ if(!res.length){
+  box.classList.add('hidden');
+  el('result').innerHTML='';
+  startMsg(q.trim()?'مش لاقي المكان ده، جرّب اسم تاني.':'');
+  S.start=null;
+  return;
+ }
+ if(res.length===1){pickStartObj(0);return;}
  box.classList.remove('hidden');
  S._resS=res;
  box.innerHTML=res.map(function(c,i){return '<button onclick="UI.pickStartObj('+i+')">'+esc(c.t)+'<small>'+esc(c.s)+'</small></button>';}).join('');
 }
 function searchDest(){
  var q=el('qdest').value,res=citySearch(q,S.gov),box=el('sdest');
- if(!res.length){box.classList.add('hidden');return;}
+ updateGoBtn();
+ if(!res.length){
+  box.classList.add('hidden');
+  el('result').innerHTML='';
+  box.innerHTML='<div class="muted" style="padding:6px 2px">مش لاقي المكان ده، جرّب اسم تاني.</div>';
+  box.classList.remove('hidden');
+  S.dest=null;S.destPl=null;
+  return;
+ }
+ if(res.length===1){pickDestObj(0);return;}
  box.classList.remove('hidden');
  S._res=res;
  box.innerHTML=res.map(function(c,i){return '<button onclick="UI.pickDestObj('+i+')">'+esc(c.t)+'<small>'+esc(c.s)+'</small></button>';}).join('');
@@ -201,7 +269,7 @@ function gps(){
   var pl=nearestPlace(lat,lng,2.5);
   if(pl&&!S.lm){S.startLabel=S.startLabel+' — أقرب مكان مسجّل: '+pl.pl[0]+' ('+PG[pl.pl[1]]+')';}
   setStartLabel();go();
- },function(err){el('startnow').innerHTML='معرفتش آخد الموقع ('+esc(err.message)+'). اكتب مدينتك فوق.';},
+ },function(err){el('startnow').innerHTML='معرفتش آخد موقعك. اسمح بالموقع من إعدادات المتصفح أو اكتب مدينتك فوق.';},
  {enableHighAccuracy:true,timeout:12000,maximumAge:60000});
 }
 function go(){
@@ -277,7 +345,7 @@ function renderRoute(r){
   '<div class="muted" style="margin-bottom:6px">رايح: <b>'+esc(nodeName(S.dest))+'</b> · <a href="#" style="color:#7fe6d6" onclick="UI.clearDest();return false">تغيير الوجهة</a></div>'+
   '<div class="sum"><div class="box"><b>'+Math.round(r.min+extra)+'</b><span>دقيقة (تقديري)</span></div>'+
   '<div class="box"><b>'+(legs.filter(function(e){return e.m!=='walk';}).length+(S.lm?1:0))+'</b><span>مركبة</span></div>'+
-  '<div class="box"><b>'+(hasFare?MW.money(total):'—')+'</b><span>أجرة معروفة</span></div></div>';
+  '<div class="box"><b>'+(hasFare?MW.money(total):'—')+'</b><span>'+(hasFare?'أجرة معروفة':'الأجرة مش معلنة')+'</span></div></div>';
  if(unsure.length)head+='<div class="warnbox">⚠️ فيه '+unsure.length+' خطوة من المسار ده مش متأكد منها ١٠٠٪ (مش لاقي مصدر منشور ليها). اسأل في الموقف قبل ما تتحرك، وممكن تسأل على بديل من نفس المكان.</div>';
  var startLeg='';
  if(S.lm){
@@ -312,7 +380,7 @@ function copyRoute(){
  var txt='مشوارك: '+nodeName(S.start)+' → '+nodeName(S.dest)+'\n';
  S.route.edges.forEach(function(e){var x=legText(e);txt+='- '+x.t+' ('+x.d+')\n';});
  txt+='الوقت التقديري: '+Math.round(S.route.min)+' دقيقة';
- if(navigator.clipboard)navigator.clipboard.writeText(txt).then(function(){alert('اتنسخ');},function(){alert(txt);});
+ if(navigator.clipboard)navigator.clipboard.writeText(txt).then(function(){toast('اتنسخ ✓');},function(){alert(txt);});
  else alert(txt);
 }
 function buildGovList(g,q){
@@ -402,7 +470,7 @@ window.UI={
   if(!S.start){if(el('startnow'))el('startnow').innerHTML='اختار مكانك الأول (GPS أو اكتب مدينتك) وأنا هجيبلك الطريق لـ '+esc(it.t);window.scrollTo({top:0,behavior:'smooth'});return;}
   go();},
  govFilter:function(){var q=el('gq').value;buildGovList(S.gov,q);},
- pickDestObj:pickDestObj,pickStartObj:pickStartObj,moreGov:moreGov,
+ pickDestObj:pickDestObj,pickStartObj:pickStartObj,moreGov:moreGov,goNow:goNow,toast:toast,
  tab:function(t){
   ['route','lines','cover'].forEach(function(x){var b=el('tab-'+x);if(b)b.className=(x===t?'on':'');});
   if(t==='route')renderHome();else if(t==='lines')renderLines();else renderCover();

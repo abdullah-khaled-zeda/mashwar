@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>مشوارك — من مكانك لأي قرية أو مدينة في مصر</title>
+<meta name="description" content="تقول لمشوارك انت فين ورايح فين، يقولك تركب إيه ومن أنهي موقف وتنزل فين وبكام.">
+<meta name="theme-color" content="#0b3b39">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="مشوارك">
+<style>
+:root{--bg:#081f1e;--card:#0f2f2d;--card2:#133c39;--line:#1f4f4b;--ink:#eef7f5;--dim:#9fc0bb;
+--acc:#2dd4bf;--warn:#fbbf24;--warnbg:#3a2c08;--ok:#34d399;--radius:16px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:"Segoe UI","Tahoma",system-ui,-apple-system,sans-serif;
+font-size:16px;line-height:1.6;padding-bottom:32px}
+header{padding:18px 16px 8px;display:flex;align-items:center;gap:10px}
+header h1{font-size:22px;margin:0;font-weight:700;letter-spacing:.2px}
+header .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--acc),#0e7490);
+display:grid;place-items:center;font-size:18px}
+header p{margin:2px 0 0;color:var(--dim);font-size:13px}
+main{padding:8px 12px 0;max-width:640px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin:10px 0}
+.card h2{font-size:16px;margin:0 0 8px}
+label.fld{display:block;font-size:13px;color:var(--dim);margin-bottom:6px}
+input[type=search],input[type=text]{width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--line);
+background:#08211f;color:var(--ink);font-size:16px;font-family:inherit}
+button{font-family:inherit;font-size:16px;border:0;border-radius:12px;padding:13px 16px;cursor:pointer}
+.btn{background:var(--acc);color:#04201e;font-weight:700;width:100%}
+.btn.ghost{background:#0b2725;color:var(--ink);border:1px solid var(--line);font-weight:600}
+.btnrow{display:flex;gap:8px;margin-top:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{background:#0b2725;border:1px solid var(--line);border-radius:999px;padding:8px 12px;font-size:14px;color:var(--ink)}
+.chip.on{background:var(--acc);color:#04201e;border-color:var(--acc);font-weight:700}
+.sugg{margin-top:8px;border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:260px;overflow-y:auto}
+.sugg button{display:block;width:100%;text-align:right;background:transparent;color:var(--ink);border-radius:0;
+border-bottom:1px solid #123c39;padding:12px 14px}
+.sugg button small{color:var(--dim);font-size:12px;display:block}
+.leg{display:flex;gap:10px;padding:12px 0;border-bottom:1px dashed #1b4a46}
+.leg:last-child{border-bottom:0}
+.leg .ic{width:34px;height:34px;flex:0 0 34px;border-radius:10px;background:#0b2725;display:grid;place-items:center;font-size:17px}
+.leg .bd{flex:1;min-width:0}
+.leg .t{font-weight:700;font-size:15px;margin-bottom:2px}
+.leg .d{color:var(--dim);font-size:13.5px}
+.leg .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tag{font-size:12px;padding:3px 8px;border-radius:999px;background:#0b2725;color:var(--dim);border:1px solid var(--line)}
+.tag.fare{background:#07281f;color:#8ef0c4;border-color:#14503c}
+.tag.warn{background:var(--warnbg);color:var(--warn);border-color:#6b5310}
+.tag.ok{background:#062b22;color:var(--ok);border-color:#0f5342}
+.warnbox{background:var(--warnbg);border:1px solid #6b5310;color:#ffe9a8;border-radius:12px;padding:10px 12px;font-size:13.5px;margin:10px 0}
+.sum{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 2px}
+.sum .box{flex:1 1 90px;background:var(--card2);border-radius:12px;padding:10px;text-align:center}
+.sum .box b{display:block;font-size:18px;color:var(--acc)}
+.sum .box span{font-size:12px;color:var(--dim)}
+.muted{color:var(--dim);font-size:13px}
+.srcs a{color:#7fe6d6;text-decoration:none;font-size:13px;display:block;margin:4px 0}
+.rowItem{display:block;width:100%;text-align:right;background:transparent;border:0;border-bottom:1px solid #123c39;padding:13px 6px;color:var(--ink);border-radius:0;font-size:15px}
+.rowItem small{display:block;color:var(--dim);font-size:12.5px;margin-top:2px}
+.lineItem{border-bottom:1px solid #123c39;padding:10px 0}
+.lineItem b{color:var(--acc)}
+.lineItem p{margin:4px 0 0;font-size:13.5px;color:var(--dim)}
+nav.tabs{display:flex;gap:6px;padding:6px 12px 0;max-width:640px;margin:0 auto}
+nav.tabs button{flex:1;background:#0b2725;color:var(--dim);font-size:13.5px;padding:10px 6px;border:1px solid var(--line)}
+nav.tabs button.on{background:var(--card2);color:var(--ink);font-weight:700}
+footer{max-width:640px;margin:18px auto 0;padding:0 16px;color:#6f8f8b;font-size:12px;text-align:center}
+.hidden{display:none}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #ffffff55;border-top-color:#fff;border-radius:50%;
+animation:sp .8s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">🚐</div>
+  <div><h1>مشوارك</h1><p>من مكانك لأي قرية أو مدينة في مصر: تركب إيه، منين، وتنزل فين</p></div>
+</header>
+<nav class="tabs">
+  <button id="tab-route" class="on" onclick="UI.tab('route')">المشوار</button>
+  <button id="tab-lines" onclick="UI.tab('lines')">خطوط العاشر</button>
+  <button id="tab-cover" onclick="UI.tab('cover')">التغطية</button>
+</nav>
+<main id="app"></main>
+<footer>البيانات من مواقف رسمية وكشوف تعريفة منشورة، واللي مش متأكد منه بيتقال عليه. الأجرة بتتغير، اسأل السواق قبل ما تركب.</footer>
+<script src="data.js?v=12"></script>
+<script src="places.js?v=4"></script>
+<script src="app.js?v=12"></script>
+</body>
+</html>

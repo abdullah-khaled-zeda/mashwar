@@ -93,8 +93,10 @@ function citySearch(q,govFilter){
  }
  out.sort(function(x,y){return y.sc-x.sc||x.t.length-y.t.length;});
  var top=out.slice(0,25);
- var same={};top.forEach(function(o){same[MW.norm(o.t)]=(same[MW.norm(o.t)]||0)+1;});
- top.forEach(function(o){if(same[MW.norm(o.t)]>1)o.s='⚠️ نفس الاسم في أكتر من مكان — '+o.s;});
+ var same={};top.forEach(function(o){var g=(o.k.charAt(0)==='c')?(D.cities.filter(function(c){return 'c:'+c.n===o.k;})[0]||{}).g:(PG[o.pl[1]]);
+  o.gov=g||'';var k=MW.norm(o.t)+'|'+g;same[k]=(same[k]||0)+1;});
+ top.forEach(function(o){var g=(o.k.charAt(0)==='c')?(D.cities.filter(function(c){return 'c:'+c.n===o.k;})[0]||{}).g:(PG[o.pl[1]]);
+  if(same[MW.norm(o.t)+'|'+g]>1)o.s='⚠️ نفس الاسم في أكتر من مكان — '+o.s;});
  return top;}
 function mergeTrain(path){
  var out=[];

@@ -6,6 +6,7 @@ function norm(s){return (s||'').replace(/[\u064B-\u0652\u0670\u0640]/g,'').repla
  .replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/\s+/g,' ').trim();}
 D.cities.forEach(function(c){NODES['c:'+c.n]={k:'c:'+c.n,n:c.n,g:c.g,lat:c.lat,lng:c.lng,rail:c.rail,type:'city'};});
 D.stations.forEach(function(s){NODES['s:'+s.n]={k:'s:'+s.n,n:s.n,c:s.c,lat:s.lat,lng:s.lng,note:s.note,type:'station'};});
+(D.areas||[]).forEach(function(s){NODES['a:'+s.n]={k:'a:'+s.n,n:s.n,c:s.c,lat:s.lat,lng:s.lng,type:'area'};});
 D.edges.forEach(function(e){e.min=e.min||5;(ADJ[e.a]=ADJ[e.a]||[]).push(e);
  var r={a:e.b,b:e.a,m:e.m,f:e.f,s:e.s,c:e.c,km:e.km,min:e.min,note:e.note};(ADJ[e.b]=ADJ[e.b]||[]).push(r);});
 function hav(a,b,c,d){var R=6371,p1=a*Math.PI/180,p2=c*Math.PI/180,dp=p2-p1,dl=(d-b)*Math.PI/180;

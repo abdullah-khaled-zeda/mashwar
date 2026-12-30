@@ -380,8 +380,18 @@ function copyRoute(){
  var txt='مشوارك: '+nodeName(S.start)+' → '+nodeName(S.dest)+'\n';
  S.route.edges.forEach(function(e){var x=legText(e);txt+='- '+x.t+' ('+x.d+')\n';});
  txt+='الوقت التقديري: '+Math.round(S.route.min)+' دقيقة';
- if(navigator.clipboard)navigator.clipboard.writeText(txt).then(function(){toast('اتنسخ ✓');},function(){alert(txt);});
- else alert(txt);
+ function ok(){toast('اتنسخ ✓');}
+ function fallback(){
+  try{
+   var ta=document.createElement('textarea');ta.value=txt;
+   ta.style.cssText='position:fixed;top:-1000px;left:0';document.body.appendChild(ta);
+   ta.select();var done=document.execCommand('copy');ta.remove();
+   if(done){ok();return;}
+  }catch(e){}
+  toast('مش قادر أنسخ — اختار النص وانسخه بإيدك');
+ }
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(ok,fallback);}
+ else fallback();
 }
 function buildGovList(g,q){
  var n=MW.norm(q||'');

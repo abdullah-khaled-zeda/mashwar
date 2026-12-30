@@ -164,9 +164,11 @@ function legText(e){
  if(e.m==='tuk')return {t:'توك توك / مشي لـ '+b,d:'حوالي '+e.km+' كم — '+a};
  if(e.m==='train')return {t:'اركب القطر لـ '+b,d:'من محطة القطارات في '+a+' — '+e.km+' كم (راجع المواعيد في المحطة)'};
  if(e.m==='micro'){
-  var from=A&&A.type==='station'?'من '+a:'من موقف '+a;
-  if(MW.NODES[e.b]&&MW.NODES[e.b].type==='station')from='لـ '+b;
-  return {t:'اركب ميكروباص / سرفيس',d:from+(e.km?' — '+e.km+' كم':'')};}
+  var B=MW.NODES[e.b];
+  var t=A&&A.type==='station'?'اركب ميكروباص من '+a:'اركب ميكروباص لـ '+b;
+  var d=A&&A.type==='station'?'لـ '+b:'من موقف '+a;
+  if(B&&B.type==='station')d='لـ '+b;
+  return {t:t,d:d+(e.km?' — '+e.km+' كم':'')};}
  return {t:'اركب '+MODEN[e.m]+' لـ '+b,d:a};
 }
 function renderRoute(r){
@@ -179,7 +181,7 @@ function renderRoute(r){
  var head='<div class="card"><h2>المشوار من '+esc(startName)+' لـ '+esc(nodeName(S.dest))+'</h2>'+
   '<div class="sum"><div class="box"><b>'+Math.round(r.min+extra)+'</b><span>دقيقة (تقديري)</span></div>'+
   '<div class="box"><b>'+(legs.filter(function(e){return e.m!=='walk';}).length+(S.lm?1:0))+'</b><span>مركبة</span></div>'+
-  '<div class="box"><b>'+(hasFare?MW.money(total):'؟')+'</b><span>أجرة معروفة</span></div></div>';
+  '<div class="box"><b>'+(hasFare?MW.money(total):'—')+'</b><span>أجرة معروفة</span></div></div>';
  if(unsure.length)head+='<div class="warnbox">⚠️ فيه '+unsure.length+' خطوة من المسار ده مش متأكد منها ١٠٠٪ (مش لاقي مصدر منشور ليها). اسأل في الموقف قبل ما تتحرك، وممكن تسأل على بديل من نفس المكان.</div>';
  var startLeg='';
  if(S.lm){

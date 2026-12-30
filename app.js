@@ -381,15 +381,18 @@ function copyRoute(){
  S.route.edges.forEach(function(e){var x=legText(e);txt+='- '+x.t+' ('+x.d+')\n';});
  txt+='الوقت التقديري: '+Math.round(S.route.min)+' دقيقة';
  function ok(){toast('اتنسخ ✓');}
- function fallback(){
+ function fallback(quiet){
   try{
-   var ta=document.createElement('textarea');ta.value=txt;
-   ta.style.cssText='position:fixed;top:-1000px;left:0';document.body.appendChild(ta);
-   ta.select();var done=document.execCommand('copy');ta.remove();
-   if(done){ok();return;}
+   var ta=document.createElement('textarea');ta.value=txt;ta.setAttribute('readonly','');
+   ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(ta);
+   ta.select();ta.setSelectionRange(0,txt.length);
+   var done=document.execCommand('copy');ta.remove();
+   if(done)return true;
   }catch(e){}
-  toast('مش قادر أنسخ — اختار النص وانسخه بإيدك');
+  if(!quiet)toast('مش قادر أنسخ — اختار النص وانسخه بإيدك');
+  return false;
  }
+ if(fallback(true)){ok();return;}
  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(ok,fallback);}
  else fallback();
 }

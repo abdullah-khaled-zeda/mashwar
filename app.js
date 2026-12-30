@@ -156,12 +156,13 @@ function go(){
  S.route=r;renderRoute(r);
  var total=r.edges.reduce(function(s,e){return s+(e.f||0);},0);
  saveRecent({from:nodeName(S.start),to:nodeName(S.dest),sum:Math.round(r.min)+' دقيقة'+(total?' — '+MW.money(total):'')});
+ if(el('recent'))showRecent();
 }
 function legText(e){
  var a=nodeName(e.a),b=nodeName(e.b),A=MW.NODES[e.a];
  if(e.m==='walk')return {t:'امشي لـ '+b,d:'حوالي '+Math.round(e.km*1000)+' متر'};
  if(e.m==='tuk')return {t:'توك توك / مشي لـ '+b,d:'حوالي '+e.km+' كم — '+a};
- if(e.m==='train')return {t:'اركب القطر لـ '+b,d:'من محطة '+a.replace(/^محطة /,'')+' — '+e.km+' كم'};
+ if(e.m==='train')return {t:'اركب القطر لـ '+b,d:'من محطة القطارات في '+a+' — '+e.km+' كم (راجع المواعيد في المحطة)'};
  if(e.m==='micro'){
   var from=A&&A.type==='station'?'من '+a:'من موقف '+a;
   if(MW.NODES[e.b]&&MW.NODES[e.b].type==='station')from='لـ '+b;
@@ -196,7 +197,9 @@ function renderRoute(r){
  var notes=r.edges.filter(function(e){return e.note;}).map(function(e){return '<div class="muted">• '+esc(e.note)+'</div>';}).join('');
  var srcList=Object.keys(srcs).filter(function(k){return D.sources[k]&&D.sources[k].u;})
   .map(function(k){return '<a href="'+D.sources[k].u+'" target="_blank" rel="noopener">'+esc(D.sources[k].t)+'</a>';}).join('');
- el('result').innerHTML=head+'<div class="card">'+startLeg+body+
+ var arrive='<div class="leg"><div class="ic">🏁</div><div class="bd"><div class="t">وصلت '+esc(nodeName(S.dest))+'</div>'+
+  '<div class="d">تنزل في موقف '+esc(nodeName(S.dest))+'، ومنه توك توك أو مشي لعنوانك</div></div></div>';
+ el('result').innerHTML=head+'<div class="card">'+startLeg+body+arrive+
   (notes?'<div style="margin-top:10px">'+notes+'</div>':'')+'</div>'+
   (srcList?'<div class="card srcs"><h2>المصادر</h2>'+srcList+'</div>':'')+
   '<div class="card"><button class="btn ghost" onclick="UI.copy()">انسخ خطوات المشوار</button></div>';

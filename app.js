@@ -63,7 +63,7 @@ function el(id){return document.getElementById(id);}
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function nodeName(k){var n=MW.NODES[k];return n?n.n:k;}
 var P=window.PLACES||[],PG=window.PLACE_GOVS||[],PN=null;
-function normArr(){if(PN)return PN;PN=[];for(var i=0;i<P.length;i++)PN.push(MW.norm(P[i][0]));return PN;}
+function normArr(){if(PN)return PN;PN=[];for(var i=0;i<P.length;i++)PN.push(MW.norm(P[i][0]+(P[i][6]?' '+P[i][6]:'')));return PN;}
 function citySearch(q,govFilter){
  var n=MW.norm(q||'');if(!n)return [];
  var out=D.cities.filter(function(c){return MW.norm(c.n).indexOf(n)>-1&&(!govFilter||c.g===govFilter);})

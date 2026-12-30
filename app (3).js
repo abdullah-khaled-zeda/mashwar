@@ -1,0 +1,391 @@
+/* مشوار — منطق المسارات */
+(function(){
+var D=window.MASHWAR;
+var NODES={},ADJ={};
+function norm(s){return (s||'').replace(/[\u064B-\u0652\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا')
+ .replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/\s+/g,' ').trim();}
+D.cities.forEach(function(c){NODES['c:'+c.n]={k:'c:'+c.n,n:c.n,g:c.g,lat:c.lat,lng:c.lng,rail:c.rail,type:'city'};});
+D.stations.forEach(function(s){NODES['s:'+s.n]={k:'s:'+s.n,n:s.n,c:s.c,lat:s.lat,lng:s.lng,note:s.note,type:'station'};});
+D.edges.forEach(function(e){e.min=e.min||5;(ADJ[e.a]=ADJ[e.a]||[]).push(e);
+ var r={a:e.b,b:e.a,m:e.m,f:e.f,s:e.s,c:e.c,km:e.km,min:e.min,note:e.note};(ADJ[e.b]=ADJ[e.b]||[]).push(r);});
+function hav(a,b,c,d){var R=6371,p1=a*Math.PI/180,p2=c*Math.PI/180,dp=p2-p1,dl=(d-b)*Math.PI/180;
+ var h=Math.sin(dp/2)*Math.sin(dp/2)+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)*Math.sin(dl/2);
+ return 2*R*Math.asin(Math.sqrt(h));}
+function nearestCity(lat,lng){var best=null,bd=1e9;D.cities.forEach(function(c){var d=hav(lat,lng,c.lat,c.lng);
+ if(d<bd){bd=d;best=c;}});return {city:best,km:bd};}
+function nearestStation(lat,lng,maxKm){var best=null,bd=maxKm||5;D.stations.forEach(function(s){var d=hav(lat,lng,s.lat,s.lng);
+ if(d<bd){bd=d;best=s;}});return best?{st:best,km:bd}:null;}
+function nearestLandmark(lat,lng,maxKm){var best=null,bd=maxKm||3;D.landmarks.forEach(function(l){var d=hav(lat,lng,l.lat,l.lng);
+ if(d<bd){bd=d;best=l;}});return best?{lm:best,km:bd}:null;}
+var MODEPEN={'micro':4,'train':6,'tuk':0,'walk':0,'bus':4};
+var MODESW=8;
+function route(fromK,toK,opt){
+ opt=opt||{};
+ var dist={},prev={},done={},pq=[[0,fromK,'*']];
+ dist[fromK+'|*']=0;
+ var bestKey=null,bestCost=1e9;
+ while(pq.length){
+  pq.sort(function(x,y){return x[0]-y[0];});
+  var it=pq.shift(),cost=it[0],node=it[1],mode=it[2],key=node+'|'+mode;
+  if(done[key])continue;done[key]=1;
+  if(node===toK&&cost<bestCost){bestCost=cost;bestKey=key;}
+  if(cost>bestCost)continue;
+  var list=ADJ[node]||[];
+  for(var i=0;i<list.length;i++){
+   var e=list[i];
+   if(opt.noTrain&&e.m==='train')continue;
+   var w=e.min+(MODEPEN[e.m]||0)+(mode!=='*'&&mode!==e.m?MODESW:0);
+   if(opt.prefer==='train'){if(e.m==='train')w*=0.45;else if(e.m==='micro')w*=1.8;}
+   if(opt.prefer==='micro'){if(e.m==='micro')w*=0.5;else if(e.m==='train')w*=2.2;}
+   if(e.m==='walk'&&e.km>2.5)w+=40;
+   var nk=e.b+'|'+e.m,nc=cost+w;
+   if(dist[nk]===undefined||nc<dist[nk]){dist[nk]=nc;prev[nk]={key:key,edge:e};pq.push([nc,e.b,e.m]);}
+  }
+ }
+ if(!bestKey)return null;
+ var path=[],k=bestKey;
+ while(prev[k]){path.unshift(prev[k].edge);k=prev[k].key;}
+ var realMin=0;path.forEach(function(e){realMin+=e.min;});
+ return {edges:path,min:Math.round(realMin)};
+}
+function lineNumbersFor(stopName){var n=norm(stopName),out=[];
+ D.lines10.forEach(function(l){l.stops.forEach(function(s){if(norm(s)===n||norm(s).indexOf(n)>-1&&n.length>3){if(out.indexOf(l.n)<0)out.push(l.n);}});});
+ return out;}
+function fare(n){if(n===null||n===undefined)return null;return n;}
+function money(n){return (Math.round(n*100)/100).toString().replace('.',',')+' ج';}
+window.MW={D:D,NODES:NODES,hav:hav,norm:norm,nearestCity:nearestCity,nearestStation:nearestStation,
+ nearestLandmark:nearestLandmark,route:route,lineNumbersFor:lineNumbersFor,money:money};
+})();
+/* الواجهة */
+(function(){
+var MW=window.MW,D=MW.D;
+var S={start:null,startLabel:'',dest:null,noTrain:false,route:null,geo:null};
+var MODEIC={'micro':'🚐','train':'🚆','tuk':'🛺','walk':'🚶','bus':'🚌'};
+var MODEN={'micro':'ميكروباص / سرفيس','train':'قطر','tuk':'توك توك','walk':'مشي','bus':'أتوبيس'};
+function el(id){return document.getElementById(id);}
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function nodeName(k){var n=MW.NODES[k];return n?n.n:k;}
+var P=window.PLACES||[],PG=window.PLACE_GOVS||[],PN=null;
+var GOVIDX=null;
+function govIdx(){if(GOVIDX)return GOVIDX;GOVIDX={};for(var i=0;i<P.length;i++){var g=PG[P[i][1]];
+ if(!GOVIDX[g])GOVIDX[g]={s:i,e:i};GOVIDX[g].e=i;}return GOVIDX;}
+function normArr(){if(PN)return PN;PN=[];for(var i=0;i<P.length;i++)PN.push(MW.norm(P[i][0]+(P[i][6]?' '+P[i][6]:'')));return PN;}
+function citySearch(q,govFilter){
+ var n=MW.norm(q||'');if(!n)return [];
+ var out=D.cities.filter(function(c){return MW.norm(c.n).indexOf(n)>-1&&(!govFilter||c.g===govFilter);})
+   .map(function(c){return {k:'c:'+c.n,t:c.n,s:c.g+' — مدينة رئيسية',hub:c.n};});
+ var arr=normArr(),cnt=0;
+ for(var i=0;i<P.length&&cnt<14;i++){
+  if(govFilter&&PG[P[i][1]]!==govFilter)continue;
+  if(arr[i].indexOf(n)>-1){var h=D.cities[P[i][4]];
+   out.push({k:'p:'+P[i][0]+'|'+P[i][1],t:P[i][0],s:PG[P[i][1]]+' — قريبة من '+h.n,hub:h.n,pl:P[i]});cnt++;}
+ }
+ return out.slice(0,20);}
+function mergeTrain(path){
+ var out=[];
+ path.forEach(function(e){
+  var last=out[out.length-1];
+  if(last&&last.m==='train'&&e.m==='train'&&last.b===e.a){last.via=last.via||[];last.via.push(MW.NODES[last.b]?MW.NODES[last.b].n:last.b);last.b=e.b;last.km=Math.round((last.km+e.km)*10)/10;last.min+=e.min;}
+  else out.push({a:e.a,b:e.b,m:e.m,f:e.f,s:e.s,c:e.c,km:e.km,min:e.min,note:e.note});
+ });
+ return out;
+}
+function renderHome(){
+ window.onscroll=null;
+ el('app').innerHTML=
+ '<div class="card"><h2>انت فين؟</h2>'+
+ '<button class="btn" onclick="UI.gps()">📍 حدد مكاني بالـ GPS</button>'+
+ '<div class="btnrow"><input type="search" id="qstart" placeholder="أو اكتب مدينتك أو منطقتك" oninput="UI.searchStart()"></div>'+
+ '<div id="sstart" class="sugg hidden"></div>'+
+ '<div id="startnow" class="muted" style="margin-top:8px"></div></div>'+
+ '<div class="card"><h2>رايح فين؟</h2>'+
+ '<div class="chips" style="margin:0 0 8px"><button class="chip'+(S.gov?'':' on')+'" onclick="UI.setGov(\'\')">كل المحافظات</button>'+
+  PG.map(function(g){return '<button class="chip'+(S.gov===g?' on':'')+'" onclick="UI.setGov(\''+esc(g)+'\')">'+esc(g)+'</button>';}).join('')+'</div>'+
+ '<input type="search" id="qdest" placeholder="اكتب اسم المدينة أو القرية" oninput="UI.searchDest()">'+
+ '<div id="sdest" class="sugg hidden"></div>'+
+ '<div class="chips">'+['أبو حماد','الزقازيق','القاهرة','ديرب نجم','المنصورة','الإسكندرية']
+   .map(function(c){return '<button class="chip" onclick="UI.pickDest(\''+c+'\')">'+c+'</button>';}).join('')+'</div></div>'+
+ '<div id="result"></div>'+
+ '<div class="card"><h2>آخر مشاوير</h2><div id="recent" class="muted">لسه مفيش مشاوير.</div></div>';
+ showRecent();
+ if(S.start)setStartLabel();
+}
+function setStartLabel(){var t='انت في: '+S.startLabel;if(S.geo)t+=' — '+S.geo;
+ if(el('startnow'))el('startnow').innerHTML=t;}
+function showRecent(){
+ var list=[];try{list=JSON.parse(localStorage.getItem('mw_recent')||'[]');}catch(e){}
+ if(!list.length)return;
+ el('recent').innerHTML=list.map(function(r,i){
+  return '<div class="lineItem"><b>'+esc(r.from)+' ← '+esc(r.to)+'</b><p>'+esc(r.sum||'')+
+  ' <a href="#" onclick="UI.replay('+i+');return false" style="color:#7fe6d6">افتح تاني</a></p></div>';
+ }).join('');
+}
+function saveRecent(rec){
+ var list=[];try{list=JSON.parse(localStorage.getItem('mw_recent')||'[]');}catch(e){}
+ list=list.filter(function(x){return !(x.from===rec.from&&x.to===rec.to);});
+ list.unshift(rec);localStorage.setItem('mw_recent',JSON.stringify(list.slice(0,8)));
+}
+function searchStart(){
+ var q=el('qstart').value,res=citySearch(q),box=el('sstart');
+ if(!res.length){box.classList.add('hidden');return;}
+ box.classList.remove('hidden');
+ S._resS=res;
+ box.innerHTML=res.map(function(c,i){return '<button onclick="UI.pickStartObj('+i+')">'+esc(c.t)+'<small>'+esc(c.s)+'</small></button>';}).join('');
+}
+function searchDest(){
+ var q=el('qdest').value,res=citySearch(q,S.gov),box=el('sdest');
+ if(!res.length){box.classList.add('hidden');return;}
+ box.classList.remove('hidden');
+ S._res=res;
+ box.innerHTML=res.map(function(c,i){return '<button onclick="UI.pickDestObj('+i+')">'+esc(c.t)+'<small>'+esc(c.s)+'</small></button>';}).join('');
+}
+function pickStartObj(i){
+ var r=S._resS&&S._resS[i];if(!r)return;
+ el('sstart').classList.add('hidden');el('qstart').value=r.t;
+ if(r.k.charAt(0)==='p'){var pl=r.pl;MW.NODES[r.k]={k:r.k,n:pl[0],type:'place',lat:pl[2],lng:pl[3],c:r.hub};
+  S.start=r.k;S.startLabel=pl[0]+' — '+PG[pl[1]];S.geo=null;S.lm=null;}
+ else{S.start=r.k;S.startLabel=r.t;S.geo=null;S.lm=null;}
+ setStartLabel();go();
+}
+function pickStart(name){
+ S.start='c:'+name;S.startLabel=name;S.geo=null;S.lm=null;
+ el('sstart').classList.add('hidden');el('qstart').value=name;setStartLabel();go();
+}
+function pickDest(name){
+ S.dest='c:'+name;S.destPl=null;S.pick=0;S.route=null;S.opts=[];el('sdest').classList.add('hidden');el('qdest').value=name;go();
+}
+function pickDestObj(i){
+ var r=S._res&&S._res[i];if(!r)return;
+ el('sdest').classList.add('hidden');el('qdest').value=r.t;
+ if(r.k.charAt(0)==='p'){
+  var pl=r.pl;MW.NODES[r.k]={k:r.k,n:pl[0],type:'place',lat:pl[2],lng:pl[3],c:r.hub};
+  S.dest=r.k;S.destPl=pl;
+ }else{S.dest=r.k;S.destPl=null;}
+ S.pick=0;S.route=null;S.opts=[];go();
+}
+function gps(){
+ if(!navigator.geolocation){alert('المتصفح مش بيدعم تحديد الموقع');return;}
+ el('startnow').innerHTML='<span class="spin"></span> بحدد مكانك…';
+ navigator.geolocation.getCurrentPosition(function(p){
+  var lat=p.coords.latitude,lng=p.coords.longitude;
+  S.geo=Math.round(lat*1000)/1000+','+Math.round(lng*1000)/1000;
+  var st=MW.nearestStation(lat,lng,4),ci=MW.nearestCity(lat,lng),lm=MW.nearestLandmark(lat,lng,3);
+  if(st&&ci.km>st.km*0+0&&st.km<=Math.max(3,ci.km)){S.start='s:'+st.st.n;S.startLabel='قريب من '+st.st.n+' ('+st.km.toFixed(1)+' كم)';S.lm=null;}
+  else {S.start='c:'+ci.city.n;S.startLabel=ci.city.n+' (أقرب نقطة معروفة، '+ci.km.toFixed(0)+' كم)';S.lm=null;}
+  if(lm&&lm.km<1.2&&MW.norm(ci.city.n).indexOf('العاشر')>-1){S.lm=lm.lm;S.startLabel='قريب من '+lm.lm.n+' — العاشر من رمضان ('+Math.round(lm.km*1000)+' م)';}
+  var pl=nearestPlace(lat,lng,2.5);
+  if(pl&&!S.lm){S.startLabel=S.startLabel+' — أقرب مكان مسجّل: '+pl.pl[0]+' ('+PG[pl.pl[1]]+')';}
+  setStartLabel();go();
+ },function(err){el('startnow').innerHTML='معرفتش آخد الموقع ('+esc(err.message)+'). اكتب مدينتك فوق.';},
+ {enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+}
+function go(){
+ if(!S.start||!S.dest)return;
+ var sc=(MW.NODES[S.start]||{}), dc=(MW.NODES[S.dest]||{});
+ var startHub=sc.type==='city'?sc.n:(sc.c||sc.n);
+ var destHub=dc.type==='place'?dc.c:dc.n;
+ var destKey=S.destPl?'c:'+destHub:S.dest;
+ var startKey=S.startPl?'c:'+startHub:S.start;
+ var scity=startHub, dcity=destHub;
+ if(scity===dcity){
+  var extra=MW.norm(dcity).indexOf('العاشر')>-1?
+   '<p class="muted">جوّه العاشر من رمضان: شوف تبويب «خطوط العاشر» واختار الخط اللي بيعدي من قربك، وكلهم بيرجعوا للموقف الجديد.</p>':'';
+  el('result').innerHTML='<div class="card"><h2>انت رايح مكان جوّه '+esc(dcity)+'</h2>'+
+   '<p class="muted">مفيش خط بين المدن هنا. المشوار جوّه المدينة بمواصلات داخلية أو توك توك.</p>'+extra+'</div>';
+  return;
+ }
+ var rAll=MW.route(startKey,destKey,{});
+ var rTr=MW.route(startKey,destKey,{prefer:'train'});
+ var rMb=MW.route(startKey,destKey,{prefer:'micro'});
+ function sig(r){return r?r.edges.map(function(e){return e.m;}).join('>'):'';}
+ S.opts=[];
+ if(rAll)S.opts.push({r:rAll,t:'الأنسب (أسرع)',why:'أقل وقت إجمالي'});
+ if(rTr&&sig(rTr)!==sig(rAll)&&rTr.edges.some(function(e){return e.m==='train';}))
+   S.opts.push({r:rTr,t:'بالقطر',why:'مريح وأرخص عادة، بس لازم تلتزم بمواعيد المحطة'});
+ if(rMb&&sig(rMb)!==sig(rAll)&&sig(rMb)!==sig(rTr))
+   S.opts.push({r:rMb,t:'بالميكروباص',why:'بيتحرك أول ما يتملى، من غير مواعيد'});
+ if(!S.opts.length){S.opts.push({r:null,t:'',why:''});}
+ S.pick=S.pick||0;if(S.pick>=S.opts.length)S.pick=0;
+ var r=S.opts[S.pick].r;
+ var box=el('result');
+ if(!r){box.innerHTML='<div class="card"><h2>مفيش مسار معروف</h2><p class="muted">مفيش بيانات معلنة توصل '+esc(nodeName(S.dest))+' من هنا. جرّب تروح موقف العاصمة الأول (اكتب اسم المحافظة) أو غيّر مكان البداية.</p></div>';return;}
+ r.edges=mergeTrain(r.edges);
+ if(S.destPl){var pk=S.dest,pl=S.destPl;
+  var km=MW.hav(MW.NODES[destKey].lat,MW.NODES[destKey].lng,pl[2],pl[3]);
+  r.edges.push({a:destKey,b:pk,m:km<=3?'tuk':'micro',f:null,s:'local',c:'p',km:Math.round(km*10)/10,min:Math.max(8,Math.round(km/(km<=3?18:45)*60)),note:'من موقف '+destHub+' لـ '+pl[0]+' — أكّد العربية من الموقف'});}
+ S.route=r;renderRoute(r);
+ var total=r.edges.reduce(function(s,e){return s+(e.f||0);},0);
+ saveRecent({from:nodeName(S.start),to:nodeName(S.dest),sum:Math.round(r.min)+' دقيقة'+(total?' — '+MW.money(total):'')});
+ if(el('recent'))showRecent();
+}
+function legText(e){
+ var a=nodeName(e.a),b=nodeName(e.b),A=MW.NODES[e.a];
+ if(e.m==='walk')return {t:'امشي لـ '+b,d:'حوالي '+Math.round(e.km*1000)+' متر'};
+ if(e.m==='tuk')return {t:'توك توك / مشي لـ '+b,d:'حوالي '+e.km+' كم — '+a};
+ if(e.m==='train'){var via=e.via&&e.via.length?' — بيعدي بـ: '+e.via.join('، '):'';
+  return {t:'اركب القطر لـ '+b,d:'من محطة القطارات في '+a+' — '+e.km+' كم'+via+' (راجع المواعيد في المحطة)'};}
+ if(e.m==='micro'){
+  var B=MW.NODES[e.b];
+  var t=A&&A.type==='station'?'اركب ميكروباص من '+a:'اركب ميكروباص لـ '+b;
+  var d=A&&A.type==='station'?'لـ '+b:'من موقف '+a;
+  if(B&&B.type==='station')d='لـ '+b;
+  return {t:t,d:d+(e.km?' — '+e.km+' كم':'')};}
+ return {t:'اركب '+MODEN[e.m]+' لـ '+b,d:a};
+}
+function mapLink(k){var n=MW.NODES[k];if(!n||!n.lat)return '';
+ return '<a class="tag" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat='+n.lat+'&mlon='+n.lng+'#map=17/'+n.lat+'/'+n.lng+'">📍 مكانها على الخريطة</a>';}
+function renderRoute(r){
+ var legs=r.edges,total=r.edges.reduce(function(s,e){return s+(e.f||0);},0);
+ var hasFare=r.edges.some(function(e){return e.f;});
+ var unsure=r.edges.filter(function(e){return e.c==='p';});
+ var srcs={};r.edges.forEach(function(e){srcs[e.s]=1;});
+ var extra=S.lm?15:0;
+ var startName=S.lm?S.lm.n:nodeName(S.start);
+ var urlq='?from='+encodeURIComponent(nodeName(S.start))+'&to='+encodeURIComponent(nodeName(S.dest));
+ try{history.replaceState(null,'',urlq);}catch(e){}
+ var cmp='';
+ if(S.opts&&S.opts.length>1){cmp='<div class="card"><h2>قدامك أكتر من طريقة — اختار</h2>'+
+  S.opts.map(function(o,i){var rr=o.r;var f=rr.edges.reduce(function(s,e){return s+(e.f||0);},0);
+   return '<div class="lineItem" onclick="UI.pickOpt('+i+')" style="cursor:pointer"><b>'+(i===S.pick?'✔ ':'')+esc(o.t)+'</b>'+
+   '<p>'+Math.round(rr.min)+' دقيقة · '+rr.edges.filter(function(e){return e.m!=='walk';}).length+' مركبة · '+(f?MW.money(f):'أجرة مش معلنة')+' — '+esc(o.why)+'</p></div>';}).join('')+'</div>';}
+ var head='<div class="card"><h2>المشوار من '+esc(startName)+' لـ '+esc(nodeName(S.dest))+'</h2>'+
+  '<div class="sum"><div class="box"><b>'+Math.round(r.min+extra)+'</b><span>دقيقة (تقديري)</span></div>'+
+  '<div class="box"><b>'+(legs.filter(function(e){return e.m!=='walk';}).length+(S.lm?1:0))+'</b><span>مركبة</span></div>'+
+  '<div class="box"><b>'+(hasFare?MW.money(total):'—')+'</b><span>أجرة معروفة</span></div></div>';
+ if(unsure.length)head+='<div class="warnbox">⚠️ فيه '+unsure.length+' خطوة من المسار ده مش متأكد منها ١٠٠٪ (مش لاقي مصدر منشور ليها). اسأل في الموقف قبل ما تتحرك، وممكن تسأل على بديل من نفس المكان.</div>';
+ var startLeg='';
+ if(S.lm){
+  var lns=MW.lineNumbersFor(S.lm.n);
+  startLeg='<div class="leg"><div class="ic">🚐</div><div class="bd"><div class="t">من '+esc(S.lm.n)+': اركب سرفيس داخلي لـ الموقف الجديد</div>'+
+   '<div class="d">'+(lns.length?'الخطوط اللي بتعدي من هنا: '+lns.join(' / '):'اسأل السواق على خط الموقف الجديد')+' — العاشر من رمضان</div>'+
+   '<div class="meta"><span class="tag">داخلي</span></div></div></div>';
+ }
+ var body=legs.map(function(e,i){
+  var x=legText(e);
+  var tags='<span class="tag">'+(MODEN[e.m]||'')+'</span>';
+  tags+= e.f?'<span class="tag fare">'+MW.money(e.f)+'</span>':'<span class="tag">الأجرة مش معلنة</span>';
+  tags+= e.c==='p'?'<span class="tag warn">مش متأكد</span>':'<span class="tag ok">من مصدر</span>';
+  tags+=mapLink(e.a);
+  return '<div class="leg"><div class="ic">'+(MODEIC[e.m]||'•')+'</div><div class="bd">'+
+   '<div class="t">'+esc(x.t)+'</div><div class="d">'+esc(x.d)+'</div><div class="meta">'+tags+'</div></div></div>';
+ }).join('');
+ var notes=r.edges.filter(function(e){return e.note;}).map(function(e){return '<div class="muted">• '+esc(e.note)+'</div>';}).join('');
+ var srcList=Object.keys(srcs).filter(function(k){return D.sources[k]&&D.sources[k].u;})
+  .map(function(k){return '<a href="'+D.sources[k].u+'" target="_blank" rel="noopener">'+esc(D.sources[k].t)+'</a>';}).join('');
+ var arrive='<div class="leg"><div class="ic">🏁</div><div class="bd"><div class="t">وصلت '+esc(nodeName(S.dest))+'</div>'+
+  '<div class="d">تنزل في موقف '+esc(nodeName(S.dest))+'، ومنه توك توك أو مشي لعنوانك</div></div></div>';
+ el('result').innerHTML=cmp+head+'<div class="card">'+startLeg+body+arrive+
+  (notes?'<div style="margin-top:10px">'+notes+'</div>':'')+'</div>'+
+  (srcList?'<div class="card srcs"><h2>المصادر</h2>'+srcList+'</div>':'')+
+  '<div class="card"><button class="btn ghost" onclick="UI.copy()">انسخ خطوات المشوار</button></div>';
+ el('result').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function copyRoute(){
+ if(!S.route)return;
+ var txt='مشوارك: '+nodeName(S.start)+' → '+nodeName(S.dest)+'\n';
+ S.route.edges.forEach(function(e){var x=legText(e);txt+='- '+x.t+' ('+x.d+')\n';});
+ txt+='الوقت التقديري: '+Math.round(S.route.min)+' دقيقة';
+ if(navigator.clipboard)navigator.clipboard.writeText(txt).then(function(){alert('اتنسخ');},function(){alert(txt);});
+ else alert(txt);
+}
+function buildGovList(g,q){
+ var n=MW.norm(q||'');
+ var cities=D.cities.filter(function(c){return c.g===g&&(!n||MW.norm(c.n).indexOf(n)>-1);})
+   .map(function(c){return {t:c.n,kind:'city',sub:'مدينة / مركز'};});
+ var gi=govIdx()[g],out=[];
+ if(gi){var arr=normArr();
+  for(var i=gi.s;i<=gi.e;i++){if(n&&arr[i].indexOf(n)<0)continue;
+   var pl=P[i];out.push({t:pl[0],kind:'place',pl:pl,sub:'قريبة من '+D.cities[pl[4]].n+' · '+pl[5]+' كم'});}}
+ S.govList=cities.concat(out);S.shown=0;
+ var box=el('govlist');box.innerHTML='';
+ el('govcount').textContent=S.govList.length.toLocaleString('ar-EG')+' وجهة في '+g;
+ moreGov();
+}
+function moreGov(){
+ if(!S.govList)return;
+ var end=Math.min(S.govList.length,S.shown+80),box=el('govlist'),h='';
+ for(var i=S.shown;i<end;i++){var it=S.govList[i];
+  h+='<button class="rowItem" onclick="UI.govPick('+i+')"><b>'+esc(it.t)+'</b><small>'+esc(it.sub)+'</small></button>';}
+ box.insertAdjacentHTML('beforeend',h);S.shown=end;
+ if(S.shown>=S.govList.length){var m=el('govmore');if(m)m.remove();}
+}
+function renderGov(g){
+ var gi=govIdx()[g],cnt=gi?(gi.e-gi.s+1):0;
+ var cities=D.cities.filter(function(c){return c.g===g;}).length;
+ el('app').innerHTML='<div class="card"><button class="btn ghost" style="width:auto;padding:8px 14px" onclick="UI.setGov(\'\')">→ رجوع</button>'+
+  '<h2 style="margin-top:10px">'+esc(g)+'</h2><p class="muted">'+cities+' مدينة/مركز + '+cnt.toLocaleString('ar-EG')+' قرية وبلدة</p>'+
+  '<input type="search" id="gq" placeholder="دوّر جوه '+esc(g)+'" oninput="UI.govFilter()">'+
+  '<div class="muted" id="govcount" style="margin-top:8px"></div></div>'+
+  '<div class="card" id="govlist"></div><div class="card" id="govmore" style="text-align:center"><button class="btn ghost" onclick="UI.moreGov()">عرض المزيد</button></div>';
+ window.onscroll=function(){var b=el('govmore');if(!b)return;
+  if(window.innerHeight+window.scrollY>document.body.offsetHeight-400)moreGov();};
+ buildGovList(g,'');
+}
+function renderLines(){
+ var h='<div class="card"><h2>خطوط السرفيس الداخلي — العاشر من رمضان</h2>'+
+ '<p class="muted">كل الخطوط بتبدأ وتنتهي عند الموقف الجديد (بجوار مستشفى الجامعة). النص من دليل منشور، وأي تغيير في الخط بيعرف من الموقف.</p></div><div class="card">';
+ D.lines10.forEach(function(l){
+  h+='<div class="lineItem"><b>'+esc(l.n)+'</b><p>'+esc(l.stops.join(' ← '))+'</p></div>';});
+ h+='</div>';
+ el('app').innerHTML=h;
+}
+function renderCover(){
+ var byGov={};D.cities.forEach(function(c){(byGov[c.g]=byGov[c.g]||[]).push(c);});
+ var rows=Object.keys(byGov).sort().map(function(g){
+  return '<div class="lineItem"><b>'+esc(g)+'</b><p>'+byGov[g].map(function(c){return esc(c.n);}).join(' · ')+'</p></div>';}).join('');
+ var srcs=Object.keys(D.sources).filter(function(k){return D.sources[k].u;})
+  .map(function(k){return '<a href="'+D.sources[k].u+'" target="_blank" rel="noopener">'+esc(D.sources[k].t)+'</a>';}).join('');
+ el('app').innerHTML='<div class="card"><h2>التغطية</h2><p class="muted">'+(D.cities.length+P.length).toLocaleString('ar-EG')+' وجهة ('+D.cities.length+' مدينة ومركز + '+P.length.toLocaleString('ar-EG')+' قرية وبلدة) في '+Object.keys(byGov).length+' محافظة، و'+D.stations.length+' موقف. الخطوط المتأكد منها بس هي اللي بتتحسب من غير علامة، وأي خطوة من غير مصدر بتظهر بـ«مش متأكد».</p></div>'+
+ '<div class="card">'+rows+'</div><div class="card srcs"><h2>المصادر</h2>'+srcs+'</div>';
+}
+function nearestPlace(lat,lng,maxKm){var best=null,bd=maxKm||3;for(var i=0;i<P.length;i++){
+ var d=MW.hav(lat,lng,P[i][2],P[i][3]);if(d<bd){bd=d;best=P[i];}}
+ return best?{pl:best,km:bd}:null;}
+window.UI={
+ setGov:function(g){S.gov=g||'';if(g)renderGov(g);else renderHome();},
+ govPick:function(i){var it=S.govList&&S.govList[i];if(!it)return;
+  if(it.kind==='city'){S.dest='c:'+it.t;S.destPl=null;}
+  else{var pl=it.pl;MW.NODES['p:'+pl[0]+'|'+pl[1]]={k:'p:'+pl[0]+'|'+pl[1],n:pl[0],type:'place',lat:pl[2],lng:pl[3],c:D.cities[pl[4]].n};
+   S.dest='p:'+pl[0]+'|'+pl[1];S.destPl=pl;}
+  S.pick=0;renderHome();if(el('qdest'))el('qdest').value=it.t;
+  if(!S.start){if(el('startnow'))el('startnow').innerHTML='اختار مكانك الأول (GPS أو اكتب مدينتك) وأنا هجيبلك الطريق لـ '+esc(it.t);window.scrollTo({top:0,behavior:'smooth'});return;}
+  go();},
+ govFilter:function(){var q=el('gq').value;buildGovList(S.gov,q);},
+ pickDestObj:pickDestObj,pickStartObj:pickStartObj,moreGov:moreGov,
+ tab:function(t){
+  ['route','lines','cover'].forEach(function(x){var b=el('tab-'+x);if(b)b.className=(x===t?'on':'');});
+  if(t==='route')renderHome();else if(t==='lines')renderLines();else renderCover();
+ },
+ gps:gps,pickStart:pickStart,pickDest:pickDest,searchStart:searchStart,searchDest:searchDest,
+ pickOpt:function(i){S.pick=i;S.route=S.opts[i].r;renderRoute(S.opts[i].r);},
+ copy:copyRoute,replay:function(i){
+  var list=JSON.parse(localStorage.getItem('mw_recent')||'[]'),r=list[i];if(!r)return;
+  S.destPl=null;S.pick=0;S.route=null;S.opts=[];
+  var fc=D.cities.filter(function(c){return c.n===r.from;})[0];
+  if(fc){S.start='c:'+fc.n;S.startLabel=fc.n;S.geo=null;}
+  var dc=D.cities.filter(function(c){return c.n===r.to;})[0];
+  if(dc){S.dest='c:'+dc.n;}
+  renderHome();if(dc&&S.start)go();
+ }
+};
+function restoreFromUrl(){
+ try{var q=new URLSearchParams(location.search);var to=q.get('to'),from=q.get('from');
+  if(from){var c=D.cities.filter(function(x){return x.n===from;})[0];
+   if(c){S.start='c:'+c.n;S.startLabel=c.n;}}
+  if(to){var c2=D.cities.filter(function(x){return x.n===to;})[0];
+   if(c2){S.dest='c:'+c2.n;S.destPl=null;}
+   else{var pl=P.filter(function(p){return p[0]===to;})[0];
+    if(pl){MW.NODES['p:'+pl[0]+'|'+pl[1]]={k:'p:'+pl[0]+'|'+pl[1],n:pl[0],type:'place',lat:pl[2],lng:pl[3],c:D.cities[pl[4]].n};
+     S.dest='p:'+pl[0]+'|'+pl[1];S.destPl=pl;}}}
+ }catch(e){}}
+function selfTest(){
+ try{var pairs=[['s:موقف العاشر الجديد','c:الزقازيق'],['s:موقف العاشر الجديد','c:الإسكندرية'],['s:موقف العاشر الجديد','c:المنيا']];
+  var sigs=pairs.map(function(p){var r=MW.route(p[0],p[1],{});return r?r.edges.map(function(e){return e.m+e.b;}).join('>'):'none';});
+  var ok=sigs[0]!==sigs[1]&&sigs[1]!==sigs[2];
+  window.MW_SELFTEST={ok:ok,sigs:sigs};
+  if(!ok&&window.console)console.warn('MASHWAR SELFTEST FAILED',sigs);
+  return ok;}catch(e){return false;}}
+document.addEventListener('DOMContentLoaded',function(){renderHome();restoreFromUrl();selfTest();
+ if(S.start&&S.dest)go();
+ if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}});
+})();

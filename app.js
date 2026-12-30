@@ -93,10 +93,14 @@ function citySearch(q,govFilter){
  }
  out.sort(function(x,y){return y.sc-x.sc||x.t.length-y.t.length;});
  var top=out.slice(0,25);
- var same={};top.forEach(function(o){var g=(o.k.charAt(0)==='c')?(D.cities.filter(function(c){return 'c:'+c.n===o.k;})[0]||{}).g:(PG[o.pl[1]]);
-  o.gov=g||'';var k=MW.norm(o.t)+'|'+g;same[k]=(same[k]||0)+1;});
+ var byName={};
  top.forEach(function(o){var g=(o.k.charAt(0)==='c')?(D.cities.filter(function(c){return 'c:'+c.n===o.k;})[0]||{}).g:(PG[o.pl[1]]);
-  if(same[MW.norm(o.t)+'|'+g]>1)o.s='⚠️ نفس الاسم في أكتر من مكان — '+o.s;});
+  o.gov=g||'';(byName[MW.norm(o.t)]=byName[MW.norm(o.t)]||{})[g]=1;});
+ top.forEach(function(o){if(Object.keys(byName[MW.norm(o.t)]||{}).length>1)
+  o.s='⚠️ فيه مكان تاني بنفس الاسم — '+o.s;});
+ // استبعاد قرية مكررة بنفس اسم مدينة وقريبة منها
+ top=top.filter(function(o){if(o.k.charAt(0)==='c')return true;
+  return !D.cities.some(function(c){return MW.norm(c.n)===MW.norm(o.t)&&MW.hav(c.lat,c.lng,o.pl[2],o.pl[3])<3;});});
  return top;}
 function mergeTrain(path){
  var out=[];

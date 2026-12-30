@@ -68,7 +68,7 @@ function mergeTrain(path){
  var out=[];
  path.forEach(function(e){
   var last=out[out.length-1];
-  if(last&&last.m==='train'&&e.m==='train'&&last.b===e.a){last.b=e.b;last.km=Math.round((last.km+e.km)*10)/10;last.min+=e.min;}
+  if(last&&last.m==='train'&&e.m==='train'&&last.b===e.a){last.via=last.via||[];last.via.push(MW.NODES[last.b]?MW.NODES[last.b].n:last.b);last.b=e.b;last.km=Math.round((last.km+e.km)*10)/10;last.min+=e.min;}
   else out.push({a:e.a,b:e.b,m:e.m,f:e.f,s:e.s,c:e.c,km:e.km,min:e.min,note:e.note});
  });
  return out;
@@ -162,7 +162,8 @@ function legText(e){
  var a=nodeName(e.a),b=nodeName(e.b),A=MW.NODES[e.a];
  if(e.m==='walk')return {t:'امشي لـ '+b,d:'حوالي '+Math.round(e.km*1000)+' متر'};
  if(e.m==='tuk')return {t:'توك توك / مشي لـ '+b,d:'حوالي '+e.km+' كم — '+a};
- if(e.m==='train')return {t:'اركب القطر لـ '+b,d:'من محطة القطارات في '+a+' — '+e.km+' كم (راجع المواعيد في المحطة)'};
+ if(e.m==='train'){var via=e.via&&e.via.length?' — بيعدي بـ: '+e.via.join('، '):'';
+  return {t:'اركب القطر لـ '+b,d:'من محطة القطارات في '+a+' — '+e.km+' كم'+via+' (راجع المواعيد في المحطة)'};}
  if(e.m==='micro'){
   var B=MW.NODES[e.b];
   var t=A&&A.type==='station'?'اركب ميكروباص من '+a:'اركب ميكروباص لـ '+b;

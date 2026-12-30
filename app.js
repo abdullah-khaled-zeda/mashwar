@@ -109,6 +109,7 @@ function renderHome(){
  '<div class="card"><h2>آخر مشاوير</h2><div id="recent" class="muted">لسه مفيش مشاوير.</div></div>';
  showRecent();
  if(S.start)setStartLabel();
+ if(S.dest&&el('qdest'))el('qdest').value=nodeName(S.dest);
 }
 function setStartLabel(){var t='انت في: '+S.startLabel;if(S.geo)t+=' — '+S.geo;
  if(el('startnow'))el('startnow').innerHTML=t;}
@@ -152,7 +153,7 @@ function pickStart(name){
  el('sstart').classList.add('hidden');el('qstart').value=name;setStartLabel();go();
 }
 function pickDest(name){
- S.dest='c:'+name;S.destPl=null;el('sdest').classList.add('hidden');el('qdest').value=name;go();
+ S.dest='c:'+name;S.destPl=null;S.pick=0;S.route=null;S.opts=[];el('sdest').classList.add('hidden');el('qdest').value=name;go();
 }
 function pickDestObj(i){
  var r=S._res&&S._res[i];if(!r)return;
@@ -161,7 +162,7 @@ function pickDestObj(i){
   var pl=r.pl;MW.NODES[r.k]={k:r.k,n:pl[0],type:'place',lat:pl[2],lng:pl[3],c:r.hub};
   S.dest=r.k;S.destPl=pl;
  }else{S.dest=r.k;S.destPl=null;}
- go();
+ S.pick=0;S.route=null;S.opts=[];go();
 }
 function gps(){
  if(!navigator.geolocation){alert('المتصفح مش بيدعم تحديد الموقع');return;}
@@ -241,12 +242,15 @@ function renderRoute(r){
  var srcs={};r.edges.forEach(function(e){srcs[e.s]=1;});
  var extra=S.lm?15:0;
  var startName=S.lm?S.lm.n:nodeName(S.start);
+ var urlq='?from='+encodeURIComponent(nodeName(S.start))+'&to='+encodeURIComponent(nodeName(S.dest));
+ try{history.replaceState(null,'',urlq);}catch(e){}
  var cmp='';
  if(S.opts&&S.opts.length>1){cmp='<div class="card"><h2>قدامك أكتر من طريقة — اختار</h2>'+
   S.opts.map(function(o,i){var rr=o.r;var f=rr.edges.reduce(function(s,e){return s+(e.f||0);},0);
    return '<div class="lineItem" onclick="UI.pickOpt('+i+')" style="cursor:pointer"><b>'+(i===S.pick?'✔ ':'')+esc(o.t)+'</b>'+
    '<p>'+Math.round(rr.min)+' دقيقة · '+rr.edges.filter(function(e){return e.m!=='walk';}).length+' مركبة · '+(f?MW.money(f):'أجرة مش معلنة')+' — '+esc(o.why)+'</p></div>';}).join('')+'</div>';}
  var head='<div class="card"><h2>المشوار من '+esc(startName)+' لـ '+esc(nodeName(S.dest))+'</h2>'+
+  '<div class="muted" style="margin-bottom:6px">رايح: <b>'+esc(nodeName(S.dest))+'</b> · <a href="#" style="color:#7fe6d6" onclick="UI.clearDest();return false">تغيير الوجهة</a></div>'+
   '<div class="sum"><div class="box"><b>'+Math.round(r.min+extra)+'</b><span>دقيقة (تقديري)</span></div>'+
   '<div class="box"><b>'+(legs.filter(function(e){return e.m!=='walk';}).length+(S.lm?1:0))+'</b><span>مركبة</span></div>'+
   '<div class="box"><b>'+(hasFare?MW.money(total):'—')+'</b><span>أجرة معروفة</span></div></div>';
@@ -345,7 +349,9 @@ window.UI={
   if(it.kind==='city'){S.dest='c:'+it.t;S.destPl=null;}
   else{var pl=it.pl;MW.NODES['p:'+pl[0]+'|'+pl[1]]={k:'p:'+pl[0]+'|'+pl[1],n:pl[0],type:'place',lat:pl[2],lng:pl[3],c:D.cities[pl[4]].n};
    S.dest='p:'+pl[0]+'|'+pl[1];S.destPl=pl;}
-  S.pick=0;renderHome();if(el('qdest'))el('qdest').value=it.t;go();},
+  S.pick=0;renderHome();if(el('qdest'))el('qdest').value=it.t;
+  if(!S.start){if(el('startnow'))el('startnow').innerHTML='اختار مكانك الأول (GPS أو اكتب مدينتك) وأنا هجيبلك الطريق لـ '+esc(it.t);window.scrollTo({top:0,behavior:'smooth'});return;}
+  go();},
  govFilter:function(){var q=el('gq').value;buildGovList(S.gov,q);},
  pickDestObj:pickDestObj,pickStartObj:pickStartObj,moreGov:moreGov,
  tab:function(t){
@@ -353,9 +359,12 @@ window.UI={
   if(t==='route')renderHome();else if(t==='lines')renderLines();else renderCover();
  },
  gps:gps,pickStart:pickStart,pickDest:pickDest,searchStart:searchStart,searchDest:searchDest,
+ clearDest:function(){S.dest=null;S.destPl=null;S.opts=[];S.route=null;S.pick=0;
+  if(el('result'))el('result').innerHTML='';if(el('qdest')){el('qdest').value='';el('qdest').focus();}},
  pickOpt:function(i){S.pick=i;S.route=S.opts[i].r;renderRoute(S.opts[i].r);},
  copy:copyRoute,replay:function(i){
   var list=JSON.parse(localStorage.getItem('mw_recent')||'[]'),r=list[i];if(!r)return;
+  S.destPl=null;S.pick=0;S.route=null;S.opts=[];
   var fc=D.cities.filter(function(c){return c.n===r.from;})[0];
   if(fc){S.start='c:'+fc.n;S.startLabel=fc.n;S.geo=null;}
   var dc=D.cities.filter(function(c){return c.n===r.to;})[0];
@@ -363,6 +372,24 @@ window.UI={
   renderHome();if(dc&&S.start)go();
  }
 };
-document.addEventListener('DOMContentLoaded',function(){renderHome();
+function restoreFromUrl(){
+ try{var q=new URLSearchParams(location.search);var to=q.get('to'),from=q.get('from');
+  if(from){var c=D.cities.filter(function(x){return x.n===from;})[0];
+   if(c){S.start='c:'+c.n;S.startLabel=c.n;}}
+  if(to){var c2=D.cities.filter(function(x){return x.n===to;})[0];
+   if(c2){S.dest='c:'+c2.n;S.destPl=null;}
+   else{var pl=P.filter(function(p){return p[0]===to;})[0];
+    if(pl){MW.NODES['p:'+pl[0]+'|'+pl[1]]={k:'p:'+pl[0]+'|'+pl[1],n:pl[0],type:'place',lat:pl[2],lng:pl[3],c:D.cities[pl[4]].n};
+     S.dest='p:'+pl[0]+'|'+pl[1];S.destPl=pl;}}}
+ }catch(e){}}
+function selfTest(){
+ try{var pairs=[['s:موقف العاشر الجديد','c:الزقازيق'],['s:موقف العاشر الجديد','c:الإسكندرية'],['s:موقف العاشر الجديد','c:المنيا']];
+  var sigs=pairs.map(function(p){var r=MW.route(p[0],p[1],{});return r?r.edges.map(function(e){return e.m+e.b;}).join('>'):'none';});
+  var ok=sigs[0]!==sigs[1]&&sigs[1]!==sigs[2];
+  window.MW_SELFTEST={ok:ok,sigs:sigs};
+  if(!ok&&window.console)console.warn('MASHWAR SELFTEST FAILED',sigs);
+  return ok;}catch(e){return false;}}
+document.addEventListener('DOMContentLoaded',function(){renderHome();restoreFromUrl();selfTest();
+ if(S.start&&S.dest)go();
  if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}});
 })();

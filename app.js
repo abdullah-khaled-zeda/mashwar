@@ -174,9 +174,11 @@ function renderRoute(r){
  var hasFare=r.edges.some(function(e){return e.f;});
  var unsure=r.edges.filter(function(e){return e.c==='p';});
  var srcs={};r.edges.forEach(function(e){srcs[e.s]=1;});
- var head='<div class="card"><h2>المشوار من '+esc(nodeName(S.start))+' لـ '+esc(nodeName(S.dest))+'</h2>'+
-  '<div class="sum"><div class="box"><b>'+Math.round(r.min)+'</b><span>دقيقة (تقديري)</span></div>'+
-  '<div class="box"><b>'+legs.filter(function(e){return e.m!=='walk';}).length+'</b><span>مركبة</span></div>'+
+ var extra=S.lm?15:0;
+ var startName=S.lm?S.lm.n:nodeName(S.start);
+ var head='<div class="card"><h2>المشوار من '+esc(startName)+' لـ '+esc(nodeName(S.dest))+'</h2>'+
+  '<div class="sum"><div class="box"><b>'+Math.round(r.min+extra)+'</b><span>دقيقة (تقديري)</span></div>'+
+  '<div class="box"><b>'+(legs.filter(function(e){return e.m!=='walk';}).length+(S.lm?1:0))+'</b><span>مركبة</span></div>'+
   '<div class="box"><b>'+(hasFare?MW.money(total):'؟')+'</b><span>أجرة معروفة</span></div></div>';
  if(unsure.length)head+='<div class="warnbox">⚠️ فيه '+unsure.length+' خطوة من المسار ده مش متأكد منها ١٠٠٪ (مش لاقي مصدر منشور ليها). اسأل في الموقف قبل ما تتحرك، وممكن تسأل على بديل من نفس المكان.</div>';
  var startLeg='';

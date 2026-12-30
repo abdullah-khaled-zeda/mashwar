@@ -66,6 +66,9 @@ function el(id){return document.getElementById(id);}
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function nodeName(k){var n=MW.NODES[k];return n?n.n:k;}
 var P=window.PLACES||[],PG=window.PLACE_GOVS||[],PN=null;
+var GOVIDX=null;
+function govIdx(){if(GOVIDX)return GOVIDX;GOVIDX={};for(var i=0;i<P.length;i++){var g=PG[P[i][1]];
+ if(!GOVIDX[g])GOVIDX[g]={s:i,e:i};GOVIDX[g].e=i;}return GOVIDX;}
 function normArr(){if(PN)return PN;PN=[];for(var i=0;i<P.length;i++)PN.push(MW.norm(P[i][0]+(P[i][6]?' '+P[i][6]:'')));return PN;}
 function citySearch(q,govFilter){
  var n=MW.norm(q||'');if(!n)return [];
@@ -88,6 +91,7 @@ function mergeTrain(path){
  return out;
 }
 function renderHome(){
+ window.onscroll=null;
  el('app').innerHTML=
  '<div class="card"><h2>انت فين؟</h2>'+
  '<button class="btn" onclick="UI.gps()">📍 حدد مكاني بالـ GPS</button>'+
@@ -282,6 +286,39 @@ function copyRoute(){
  if(navigator.clipboard)navigator.clipboard.writeText(txt).then(function(){alert('اتنسخ');},function(){alert(txt);});
  else alert(txt);
 }
+function buildGovList(g,q){
+ var n=MW.norm(q||'');
+ var cities=D.cities.filter(function(c){return c.g===g&&(!n||MW.norm(c.n).indexOf(n)>-1);})
+   .map(function(c){return {t:c.n,kind:'city',sub:'مدينة / مركز'};});
+ var gi=govIdx()[g],out=[];
+ if(gi){var arr=normArr();
+  for(var i=gi.s;i<=gi.e;i++){if(n&&arr[i].indexOf(n)<0)continue;
+   var pl=P[i];out.push({t:pl[0],kind:'place',pl:pl,sub:'قريبة من '+D.cities[pl[4]].n+' · '+pl[5]+' كم'});}}
+ S.govList=cities.concat(out);S.shown=0;
+ var box=el('govlist');box.innerHTML='';
+ el('govcount').textContent=S.govList.length.toLocaleString('ar-EG')+' وجهة في '+g;
+ moreGov();
+}
+function moreGov(){
+ if(!S.govList)return;
+ var end=Math.min(S.govList.length,S.shown+80),box=el('govlist'),h='';
+ for(var i=S.shown;i<end;i++){var it=S.govList[i];
+  h+='<button class="rowItem" onclick="UI.govPick('+i+')"><b>'+esc(it.t)+'</b><small>'+esc(it.sub)+'</small></button>';}
+ box.insertAdjacentHTML('beforeend',h);S.shown=end;
+ if(S.shown>=S.govList.length){var m=el('govmore');if(m)m.remove();}
+}
+function renderGov(g){
+ var gi=govIdx()[g],cnt=gi?(gi.e-gi.s+1):0;
+ var cities=D.cities.filter(function(c){return c.g===g;}).length;
+ el('app').innerHTML='<div class="card"><button class="btn ghost" style="width:auto;padding:8px 14px" onclick="UI.setGov(\'\')">→ رجوع</button>'+
+  '<h2 style="margin-top:10px">'+esc(g)+'</h2><p class="muted">'+cities+' مدينة/مركز + '+cnt.toLocaleString('ar-EG')+' قرية وبلدة</p>'+
+  '<input type="search" id="gq" placeholder="دوّر جوه '+esc(g)+'" oninput="UI.govFilter()">'+
+  '<div class="muted" id="govcount" style="margin-top:8px"></div></div>'+
+  '<div class="card" id="govlist"></div><div class="card" id="govmore" style="text-align:center"><button class="btn ghost" onclick="UI.moreGov()">عرض المزيد</button></div>';
+ window.onscroll=function(){var b=el('govmore');if(!b)return;
+  if(window.innerHeight+window.scrollY>document.body.offsetHeight-400)moreGov();};
+ buildGovList(g,'');
+}
 function renderLines(){
  var h='<div class="card"><h2>خطوط السرفيس الداخلي — العاشر من رمضان</h2>'+
  '<p class="muted">كل الخطوط بتبدأ وتنتهي عند الموقف الجديد (بجوار مستشفى الجامعة). النص من دليل منشور، وأي تغيير في الخط بيعرف من الموقف.</p></div><div class="card">';
@@ -303,8 +340,14 @@ function nearestPlace(lat,lng,maxKm){var best=null,bd=maxKm||3;for(var i=0;i<P.l
  var d=MW.hav(lat,lng,P[i][2],P[i][3]);if(d<bd){bd=d;best=P[i];}}
  return best?{pl:best,km:bd}:null;}
 window.UI={
- setGov:function(g){S.gov=g||'';renderHome();},
- pickDestObj:pickDestObj,pickStartObj:pickStartObj,
+ setGov:function(g){S.gov=g||'';if(g)renderGov(g);else renderHome();},
+ govPick:function(i){var it=S.govList&&S.govList[i];if(!it)return;
+  if(it.kind==='city'){S.dest='c:'+it.t;S.destPl=null;}
+  else{var pl=it.pl;MW.NODES['p:'+pl[0]+'|'+pl[1]]={k:'p:'+pl[0]+'|'+pl[1],n:pl[0],type:'place',lat:pl[2],lng:pl[3],c:D.cities[pl[4]].n};
+   S.dest='p:'+pl[0]+'|'+pl[1];S.destPl=pl;}
+  S.pick=0;renderHome();if(el('qdest'))el('qdest').value=it.t;go();},
+ govFilter:function(){var q=el('gq').value;buildGovList(S.gov,q);},
+ pickDestObj:pickDestObj,pickStartObj:pickStartObj,moreGov:moreGov,
  tab:function(t){
   ['route','lines','cover'].forEach(function(x){var b=el('tab-'+x);if(b)b.className=(x===t?'on':'');});
   if(t==='route')renderHome();else if(t==='lines')renderLines();else renderCover();

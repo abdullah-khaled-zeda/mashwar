@@ -253,7 +253,7 @@ function renderRoute(r){
 }
 function copyRoute(){
  if(!S.route)return;
- var txt='مشوار: '+nodeName(S.start)+' → '+nodeName(S.dest)+'\n';
+ var txt='مشوارك: '+nodeName(S.start)+' → '+nodeName(S.dest)+'\n';
  S.route.edges.forEach(function(e){var x=legText(e);txt+='- '+x.t+' ('+x.d+')\n';});
  txt+='الوقت التقديري: '+Math.round(S.route.min)+' دقيقة';
  if(navigator.clipboard)navigator.clipboard.writeText(txt).then(function(){alert('اتنسخ');},function(){alert(txt);});

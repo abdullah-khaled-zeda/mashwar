@@ -35,6 +35,8 @@ function route(fromK,toK,opt){
    var e=list[i];
    if(opt.noTrain&&e.m==='train')continue;
    var w=e.min+(MODEPEN[e.m]||0)+(mode!=='*'&&mode!==e.m?MODESW:0);
+   if(opt.prefer==='train'){if(e.m==='train')w*=0.45;else if(e.m==='micro')w*=1.8;}
+   if(opt.prefer==='micro'){if(e.m==='micro')w*=0.5;else if(e.m==='train')w*=2.2;}
    if(e.m==='walk'&&e.km>2.5)w+=40;
    var nk=e.b+'|'+e.m,nc=cost+w;
    if(dist[nk]===undefined||nc<dist[nk]){dist[nk]=nc;prev[nk]={key:key,edge:e};pq.push([nc,e.b,e.m]);}
@@ -43,7 +45,8 @@ function route(fromK,toK,opt){
  if(!bestKey)return null;
  var path=[],k=bestKey;
  while(prev[k]){path.unshift(prev[k].edge);k=prev[k].key;}
- return {edges:path,min:Math.round(dist[bestKey])};
+ var realMin=0;path.forEach(function(e){realMin+=e.min;});
+ return {edges:path,min:Math.round(realMin)};
 }
 function lineNumbersFor(stopName){var n=norm(stopName),out=[];
  D.lines10.forEach(function(l){l.stops.forEach(function(s){if(norm(s)===n||norm(s).indexOf(n)>-1&&n.length>3){if(out.indexOf(l.n)<0)out.push(l.n);}});});
@@ -187,7 +190,19 @@ function go(){
    '<p class="muted">مفيش خط بين المدن هنا. المشوار جوّه المدينة بمواصلات داخلية أو توك توك.</p>'+extra+'</div>';
   return;
  }
- var r=MW.route(startKey,destKey,{noTrain:S.noTrain});
+ var rAll=MW.route(startKey,destKey,{});
+ var rTr=MW.route(startKey,destKey,{prefer:'train'});
+ var rMb=MW.route(startKey,destKey,{prefer:'micro'});
+ function sig(r){return r?r.edges.map(function(e){return e.m;}).join('>'):'';}
+ S.opts=[];
+ if(rAll)S.opts.push({r:rAll,t:'الأنسب (أسرع)',why:'أقل وقت إجمالي'});
+ if(rTr&&sig(rTr)!==sig(rAll)&&rTr.edges.some(function(e){return e.m==='train';}))
+   S.opts.push({r:rTr,t:'بالقطر',why:'مريح وأرخص عادة، بس لازم تلتزم بمواعيد المحطة'});
+ if(rMb&&sig(rMb)!==sig(rAll)&&sig(rMb)!==sig(rTr))
+   S.opts.push({r:rMb,t:'بالميكروباص',why:'بيتحرك أول ما يتملى، من غير مواعيد'});
+ if(!S.opts.length){S.opts.push({r:null,t:'',why:''});}
+ S.pick=S.pick||0;if(S.pick>=S.opts.length)S.pick=0;
+ var r=S.opts[S.pick].r;
  var box=el('result');
  if(!r){box.innerHTML='<div class="card"><h2>مفيش مسار معروف</h2><p class="muted">مفيش بيانات معلنة توصل '+esc(nodeName(S.dest))+' من هنا. جرّب تروح موقف العاصمة الأول (اكتب اسم المحافظة) أو غيّر مكان البداية.</p></div>';return;}
  r.edges=mergeTrain(r.edges);
@@ -213,6 +228,8 @@ function legText(e){
   return {t:t,d:d+(e.km?' — '+e.km+' كم':'')};}
  return {t:'اركب '+MODEN[e.m]+' لـ '+b,d:a};
 }
+function mapLink(k){var n=MW.NODES[k];if(!n||!n.lat)return '';
+ return '<a class="tag" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat='+n.lat+'&mlon='+n.lng+'#map=17/'+n.lat+'/'+n.lng+'">📍 مكانها على الخريطة</a>';}
 function renderRoute(r){
  var legs=r.edges,total=r.edges.reduce(function(s,e){return s+(e.f||0);},0);
  var hasFare=r.edges.some(function(e){return e.f;});
@@ -220,6 +237,11 @@ function renderRoute(r){
  var srcs={};r.edges.forEach(function(e){srcs[e.s]=1;});
  var extra=S.lm?15:0;
  var startName=S.lm?S.lm.n:nodeName(S.start);
+ var cmp='';
+ if(S.opts&&S.opts.length>1){cmp='<div class="card"><h2>قدامك أكتر من طريقة — اختار</h2>'+
+  S.opts.map(function(o,i){var rr=o.r;var f=rr.edges.reduce(function(s,e){return s+(e.f||0);},0);
+   return '<div class="lineItem" onclick="UI.pickOpt('+i+')" style="cursor:pointer"><b>'+(i===S.pick?'✔ ':'')+esc(o.t)+'</b>'+
+   '<p>'+Math.round(rr.min)+' دقيقة · '+rr.edges.filter(function(e){return e.m!=='walk';}).length+' مركبة · '+(f?MW.money(f):'أجرة مش معلنة')+' — '+esc(o.why)+'</p></div>';}).join('')+'</div>';}
  var head='<div class="card"><h2>المشوار من '+esc(startName)+' لـ '+esc(nodeName(S.dest))+'</h2>'+
   '<div class="sum"><div class="box"><b>'+Math.round(r.min+extra)+'</b><span>دقيقة (تقديري)</span></div>'+
   '<div class="box"><b>'+(legs.filter(function(e){return e.m!=='walk';}).length+(S.lm?1:0))+'</b><span>مركبة</span></div>'+
@@ -237,6 +259,7 @@ function renderRoute(r){
   var tags='<span class="tag">'+(MODEN[e.m]||'')+'</span>';
   tags+= e.f?'<span class="tag fare">'+MW.money(e.f)+'</span>':'<span class="tag">الأجرة مش معلنة</span>';
   tags+= e.c==='p'?'<span class="tag warn">مش متأكد</span>':'<span class="tag ok">من مصدر</span>';
+  tags+=mapLink(e.a);
   return '<div class="leg"><div class="ic">'+(MODEIC[e.m]||'•')+'</div><div class="bd">'+
    '<div class="t">'+esc(x.t)+'</div><div class="d">'+esc(x.d)+'</div><div class="meta">'+tags+'</div></div></div>';
  }).join('');
@@ -245,7 +268,7 @@ function renderRoute(r){
   .map(function(k){return '<a href="'+D.sources[k].u+'" target="_blank" rel="noopener">'+esc(D.sources[k].t)+'</a>';}).join('');
  var arrive='<div class="leg"><div class="ic">🏁</div><div class="bd"><div class="t">وصلت '+esc(nodeName(S.dest))+'</div>'+
   '<div class="d">تنزل في موقف '+esc(nodeName(S.dest))+'، ومنه توك توك أو مشي لعنوانك</div></div></div>';
- el('result').innerHTML=head+'<div class="card">'+startLeg+body+arrive+
+ el('result').innerHTML=cmp+head+'<div class="card">'+startLeg+body+arrive+
   (notes?'<div style="margin-top:10px">'+notes+'</div>':'')+'</div>'+
   (srcList?'<div class="card srcs"><h2>المصادر</h2>'+srcList+'</div>':'')+
   '<div class="card"><button class="btn ghost" onclick="UI.copy()">انسخ خطوات المشوار</button></div>';
@@ -287,6 +310,7 @@ window.UI={
   if(t==='route')renderHome();else if(t==='lines')renderLines();else renderCover();
  },
  gps:gps,pickStart:pickStart,pickDest:pickDest,searchStart:searchStart,searchDest:searchDest,
+ pickOpt:function(i){S.pick=i;S.route=S.opts[i].r;renderRoute(S.opts[i].r);},
  copy:copyRoute,replay:function(i){
   var list=JSON.parse(localStorage.getItem('mw_recent')||'[]'),r=list[i];if(!r)return;
   var fc=D.cities.filter(function(c){return c.n===r.from;})[0];

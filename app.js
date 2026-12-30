@@ -85,6 +85,8 @@ function citySearch(q,govFilter){
  var out=[];
  D.cities.forEach(function(c){if(govFilter&&c.g!==govFilter)return;
   var sc=score(MW.norm(c.n),n);if(sc>0)out.push({k:'c:'+c.n,t:c.n,s:c.g+' — مدينة/مركز رئيسي',hub:c.n,sc:sc+5,exact:MW.norm(c.n)===n});});
+ (D.areas||[]).forEach(function(x){if(govFilter&&x.c!==govFilter)return;
+  var sc3=score(MW.norm(x.n),n);if(sc3>0)out.push({k:'a:'+x.n,t:x.n,s:'منطقة جوّه '+x.c,hub:x.c,sc:sc3+2});});
  var arr=normArr();
  for(var i=0;i<P.length;i++){
   if(govFilter&&PG[P[i][1]]!==govFilter)continue;

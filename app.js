@@ -691,6 +691,13 @@ window.UI={
   renderHome();if((dc||S.dest)&&S.start)go();
  }
 };
+function icFindExact(name){
+ var n=MW.norm(name||'');if(!n)return null;
+ var hit=null;
+ Object.keys(MW.IC).forEach(function(z){if(hit)return;var ix=MW.ICIDX[z]||{};
+  if(ix[n])hit='i:'+z+'|'+ix[n];});
+ return hit;
+}
 function icFind(name){
  var n=MW.norm(name||'');if(!n)return null;
  var hit=null;
@@ -703,13 +710,15 @@ function restoreFromUrl(){
  try{var q=new URLSearchParams(location.search);var to=q.get('to'),from=q.get('from');
   if(from){var c=D.cities.filter(function(x){return x.n===from;})[0];
    if(c){S.start='c:'+c.n;S.startLabel=c.n;}
-   else{var ik=icFind(from);if(ik){S.start=ik;S.startLabel=from;}}}
+   else{var ik=icFindExact(from)||icFind(from);if(ik){S.start=ik;S.startLabel=from;}}}
   if(to){var c2=D.cities.filter(function(x){return x.n===to;})[0];
    if(c2){S.dest='c:'+c2.n;S.destPl=null;}
-   else{var pl=P.filter(function(p){return p[0]===to;})[0];
+   else{var ikx=icFindExact(to);
+    if(ikx){S.dest=ikx;S.destPl=null;}
+    else{var pl=P.filter(function(p){return p[0]===to;})[0];
     if(pl){MW.NODES['p:'+pl[0]+'|'+pl[1]]={k:'p:'+pl[0]+'|'+pl[1],n:pl[0],type:'place',lat:pl[2],lng:pl[3],c:D.cities[pl[4]].n};
      S.dest='p:'+pl[0]+'|'+pl[1];S.destPl=pl;}
-    else{var ik2=icFind(to);if(ik2){S.dest=ik2;S.destPl=null;}}}}
+    else{var ik2=icFind(to);if(ik2){S.dest=ik2;S.destPl=null;}}}}}
  }catch(e){}}
 function selfTest(){
  try{var pairs=[['s:موقف العاشر الجديد','c:الزقازيق'],['s:موقف العاشر الجديد','c:الإسكندرية'],['s:موقف العاشر الجديد','c:المنيا']];

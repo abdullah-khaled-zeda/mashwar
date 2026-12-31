@@ -54,8 +54,84 @@ function lineNumbersFor(stopName){var n=norm(stopName),out=[];
  return out;}
 function fare(n){if(n===null||n===undefined)return null;return n;}
 function money(n){return (Math.round(n*100)/100).toString().replace('.',',')+' ج';}
+/* ===== الخطوط الداخلية للمدن ===== */
+var IC=D.intracity||{},ICADJ={},ICIDX={},ICNODES={},ZONEGOVS={};
+var ICMODE={'metro':'مترو','lrt':'قطار كهربائي','mono':'مونوريل','brt':'أتوبيس ترددي','bus':'أتوبيس','mini':'ميني باص','micro':'ميكروباص'};
+var ICSEG={'metro':2,'lrt':2.5,'mono':2,'brt':4,'bus':3,'mini':3,'micro':2.5};
+var ICIC={'metro':'🚇','lrt':'🚊','mono':'🚝','brt':'🚌','bus':'🚌','mini':'🚐','micro':'🚐'};
+function icKey(z,n){return 'i:'+z+'|'+n;}
+function zoneOfCity(n){if(!n)return null;if(D.zonemap&&D.zonemap[n])return D.zonemap[n];if(IC[n])return n;return null;}
+Object.keys(IC).forEach(function(z){
+ var Z=IC[z],st=Z.stops,adj={},ix={};
+ st.forEach(function(n){var k=icKey(z,n);ix[norm(n)]=n;ICNODES[k]=1;
+  NODES[k]={k:k,n:n,zone:z,type:'ic',c:z};});
+ ICIDX[z]=ix;
+ (Z.routes||[]).forEach(function(r){
+  var m=r[0],lab=r[1]||'',ids=r[2]||[],fare=r[3]||null;
+  for(var i=0;i<ids.length-1;i++){
+   var a=st[ids[i]],b=st[ids[i+1]];
+   if(a===undefined||b===undefined||a===b)continue;
+   var ka=icKey(z,a),kb=icKey(z,b),mn=(ids.length===2?15:(ICSEG[m]||3));
+   (adj[ka]=adj[ka]||[]).push({a:ka,b:kb,m:m,line:lab,f:fare,min:mn,km:null,src:Z.src,c:'c',zone:z});
+   (adj[kb]=adj[kb]||[]).push({a:kb,b:ka,m:m,line:lab,f:fare,min:mn,km:null,src:Z.src,c:'c',zone:z});
+  }
+ });
+ ICADJ[z]=adj;
+});
+Object.keys(D.zonemap||{}).forEach(function(cn){var z=D.zonemap[cn];var c=D.cities.filter(function(x){return x.n===cn;})[0];
+ if(!c)return;ZONEGOVS[z]=ZONEGOVS[z]||{};ZONEGOVS[z][c.g]=1;});
+function icStopName(z,key){
+ var n=NODES[key];if(!n||!ICIDX[z])return null;
+ if(n.type==='ic'&&n.zone===z)return n.n;
+ if(n.type==='city')return null;
+ var nm=norm(n.n);if(ICIDX[z][nm])return ICIDX[z][nm];
+ if(nm.length<4)return null;
+ var hit=null;
+ for(var k in ICIDX[z]){if(ICIDX[z][k].length<4)continue;
+  if(k===nm||k.indexOf(nm)>-1){hit=ICIDX[z][k];break;}
+  if(nm.indexOf(k)>-1&&!hit)hit=ICIDX[z][k];}
+ return hit;
+}
+function routeIC(z,fromN,toN){
+ var adj=ICADJ[z];if(!adj||!fromN||!toN)return null;
+ var s=icKey(z,fromN),t=icKey(z,toN);
+ if(!adj[s]||!adj[t])return null;
+ if(s===t)return {edges:[],min:0};
+ var dist={},prev={},done={},pq=[[0,s,'*']];dist[s+'|*']=0;
+ var best=null,bc=1e9;
+ while(pq.length){
+  pq.sort(function(x,y){return x[0]-y[0];});
+  var it=pq.shift(),cost=it[0],node=it[1],mode=it[2],key=node+'|'+mode;
+  if(done[key])continue;done[key]=1;
+  if(node===t&&cost<bc){bc=cost;best=key;}
+  if(cost>bc)continue;
+  var list=adj[node]||[];
+  for(var i=0;i<list.length;i++){
+   var e=list[i],sig=e.m+'|'+e.line;
+   var w=e.min+(mode!=='*'&&mode!==sig?6:0);
+   var nk=e.b+'|'+sig,nc=cost+w;
+   if(dist[nk]===undefined||nc<dist[nk]){dist[nk]=nc;prev[nk]={key:key,edge:e};pq.push([nc,e.b,sig]);}
+  }
+ }
+ if(!best)return null;
+ var path=[],k=best;
+ while(prev[k]){path.unshift(prev[k].edge);k=prev[k].key;}
+ var realMin=0;path.forEach(function(e){realMin+=e.min;});
+ return {edges:path,min:Math.round(realMin)};
+}
+function mergeIC(edges){
+ var out=[];
+ edges.forEach(function(e){
+  var last=out[out.length-1];
+  if(last&&last.m===e.m&&last.line===e.line&&last.b===e.a){last.b=e.b;last.min+=e.min;last.stops=(last.stops||2)+1;if(e.f&&!last.f)last.f=e.f;}
+  else out.push({a:e.a,b:e.b,m:e.m,line:e.line,f:e.f,min:e.min,stops:2,zone:e.zone});
+ });
+ return out;
+}
 window.MW={D:D,NODES:NODES,ADJ:ADJ,hav:hav,norm:norm,nearestCity:nearestCity,nearestStation:nearestStation,
- nearestLandmark:nearestLandmark,route:route,lineNumbersFor:lineNumbersFor,money:money};
+ nearestLandmark:nearestLandmark,route:route,lineNumbersFor:lineNumbersFor,money:money,
+ IC:IC,ICADJ:ICADJ,ICIDX:ICIDX,ICNODES:ICNODES,ICMODE:ICMODE,ICIC:ICIC,ICSEG:ICSEG,ZONEGOVS:ZONEGOVS,
+ zoneOfCity:zoneOfCity,icStopName:icStopName,icKey:icKey,routeIC:routeIC,mergeIC:mergeIC};
 })();
 /* الواجهة */
 (function(){
@@ -87,6 +163,20 @@ function citySearch(q,govFilter){
   var sc=score(MW.norm(c.n),n);if(sc>0)out.push({k:'c:'+c.n,t:c.n,s:c.g+' — مدينة/مركز رئيسي',hub:c.n,sc:sc+5,exact:MW.norm(c.n)===n});});
  (D.areas||[]).forEach(function(x){if(govFilter&&x.c!==govFilter)return;
   var sc3=score(MW.norm(x.n),n);if(sc3>0)out.push({k:'a:'+x.n,t:x.n,s:'منطقة جوّه '+x.c,hub:x.c,sc:sc3+2});});
+ var icHits=0;
+ var nearZone=null;
+ [S.start,S.dest].forEach(function(k){var nn=MW.NODES[k];if(nn&&nn.zone)nearZone=nn.zone;});
+ Object.keys(MW.IC).forEach(function(z){
+  if(govFilter&&!(MW.ZONEGOVS[z]&&MW.ZONEGOVS[z][govFilter]))return;
+  var ix=MW.ICIDX[z]||{};
+  var boost=(nearZone===z)?14:3;
+  for(var k in ix){
+   if(icHits>=8)break;
+   var sc4=score(k,n);if(sc4<60)continue;
+   icHits++;
+   out.push({k:'i:'+z+'|'+ix[k],t:ix[k],s:'🚏 خط داخلي — '+z,hub:z,sc:sc4+boost,exact:k===n});
+  }
+ });
  var arr=normArr();
  for(var i=0;i<P.length;i++){
   if(govFilter&&PG[P[i][1]]!==govFilter)continue;
@@ -97,12 +187,12 @@ function citySearch(q,govFilter){
  out.sort(function(x,y){return y.sc-x.sc||x.t.length-y.t.length;});
  var top=out.slice(0,25);
  var byName={};
- top.forEach(function(o){var g=(o.k.charAt(0)==='c')?(D.cities.filter(function(c){return 'c:'+c.n===o.k;})[0]||{}).g:(PG[o.pl[1]]);
+ top.forEach(function(o){var g=(o.k.charAt(0)==='c')?(D.cities.filter(function(c){return 'c:'+c.n===o.k;})[0]||{}).g:(o.pl?PG[o.pl[1]]:(o.hub||''));
   o.gov=g||'';(byName[MW.norm(o.t)]=byName[MW.norm(o.t)]||{})[g]=1;});
  top.forEach(function(o){if(Object.keys(byName[MW.norm(o.t)]||{}).length>1)
   o.s='⚠️ فيه مكان تاني بنفس الاسم — '+o.s;});
  // استبعاد قرية مكررة بنفس اسم مدينة وقريبة منها
- top=top.filter(function(o){if(o.k.charAt(0)==='c')return true;
+ top=top.filter(function(o){if(o.k.charAt(0)!=='p')return true;
   return !D.cities.some(function(c){return MW.norm(c.n)===MW.norm(o.t)&&MW.hav(c.lat,c.lng,o.pl[2],o.pl[3])<3;});});
  return top;}
 function mergeTrain(path){
@@ -130,6 +220,7 @@ function renderHome(){
  '<div class="chips">'+['أبو حماد','الزقازيق','القاهرة','ديرب نجم','المنصورة','الإسكندرية']
    .map(function(c){return '<button class="chip" onclick="UI.pickDest(\''+c+'\')">'+c+'</button>';}).join('')+'</div>'+
  '<div id="goWrap" style="margin-top:10px;display:none"><button class="btn primary" style="width:100%" onclick="UI.goNow()">شوف المشوار</button></div></div>'+
+ '<div class="card" style="padding:10px 14px"><div class="muted" style="font-size:13px">💡 وكمان المشوار جوّه المدن الكبيرة: القاهرة والجيزة والإسكندرية والزقازيق والمنصورة والعاشر من رمضان — من حي لحي بخطوطها الداخلية.</div></div>'+
  '<div id="result"></div>'+
  '<div class="card"><h2>آخر مشاوير</h2><div id="recent" class="muted">لسه مفيش مشاوير.</div></div>';
  showRecent();
@@ -280,11 +371,14 @@ function go(){
  var destKey=S.destPl?'c:'+destHub:S.dest;
  var startKey=S.startPl?'c:'+startHub:S.start;
  var scity=startHub, dcity=destHub;
+ var zs=MW.zoneOfCity(sc.type==='ic'?sc.zone:scity), zd=MW.zoneOfCity(dc.type==='ic'?dc.zone:dcity);
+ if(zs&&zd&&zs===zd){goIntra(zs);return;}
+ function zoneCity(z){if(D.cities.some(function(c){return c.n===z;}))return z;return 'القاهرة';}
+ if(sc.type==='ic')startKey='c:'+zoneCity(sc.zone);
+ if(dc.type==='ic')destKey='c:'+zoneCity(dc.zone);
  if(scity===dcity){
-  var extra=MW.norm(dcity).indexOf('العاشر')>-1?
-   '<p class="muted">جوّه العاشر من رمضان: شوف تبويب «خطوط العاشر» واختار الخط اللي بيعدي من قربك، وكلهم بيرجعوا للموقف الجديد.</p>':'';
   el('result').innerHTML='<div class="card"><h2>انت رايح مكان جوّه '+esc(dcity)+'</h2>'+
-   '<p class="muted">مفيش خط بين المدن هنا. المشوار جوّه المدينة بمواصلات داخلية أو توك توك.</p>'+extra+'</div>';
+   '<p class="muted">مفيش خط بين المدن هنا. المشوار جوّه المدينة بمواصلات داخلية أو توك توك — اسأل في الموقف.</p></div>';
   return;
  }
  var rAll=MW.route(startKey,destKey,{});
@@ -311,8 +405,76 @@ function go(){
  saveRecent({from:nodeName(S.start),to:nodeName(S.dest),sum:Math.round(r.min)+' دقيقة'+(total?' — '+MW.money(total):'')});
  if(el('recent'))showRecent();
 }
+function goIntra(z){
+ var Z=MW.IC[z]||{},hub=Z.hub;
+ var fromN=MW.icStopName(z,S.start),toN=MW.icStopName(z,S.dest);
+ var pre=false,post=false;
+ if(!fromN&&hub){fromN=hub;pre=true;}
+ if(!toN&&hub){toN=hub;post=true;}
+ var r=(fromN&&toN)?MW.routeIC(z,fromN,toN):null;
+ if(r&&r.edges&&r.edges.length)r.edges=MW.mergeIC(r.edges);
+ if(!r||(!r.edges.length&&fromN!==toN)){
+  var fb=MW.route(S.start,S.dest,{});
+  if(fb&&fb.edges&&fb.edges.length){fb.edges=mergeTrain(fb.edges);S.route=fb;S.opts=[];S.pick=0;renderRoute(fb);return;}
+  var hasLines=(Z.routes||[]).length>0;
+  el('result').innerHTML='<div class="card"><h2>مفيش خط موثّق جوّه '+esc(z)+'</h2>'+
+   '<p class="muted">'+(hasLines?'في '+esc(z)+' عندنا '+Z.routes.length+' خط داخلي موثّق، بس مفيش منهم خط بيوصل '+esc(nodeName(S.start))+' بـ '+esc(nodeName(S.dest))+' على طول.':'خطوط السرفيس الداخلية في '+esc(z)+' مش منشورة على النت، فمش هنخترعها.')+'</p>'+
+   (hub?'<p class="muted">أقرب مخرج: روح <b>'+esc(hub)+'</b> بتوك توك أو ميكروباص من عندك (تقديري)، ومنه تسأل على أي عربية رايحة ناحيتك.</p>':'')+
+   '</div>';
+  return;
+ }
+ renderIntra(z,fromN,toN,r,pre,post);
+}
+function icLineLabel(e){
+ if(e.line)return e.line;
+ return MW.ICMODE[e.m]||'عربية';
+}
+function renderIntra(z,fromN,toN,r,pre,post){
+ var Z=MW.IC[z]||{};
+ var legs=r.edges||[];
+ var fare=0,hasFare=false;
+ legs.forEach(function(e){if(e.f){fare+=e.f;hasFare=true;}});
+ var vehicles=legs.length+(pre?1:0)+(post?1:0);
+ var extra=(pre?10:0)+(post?10:0);
+ var startName=pre?nodeName(S.start):fromN;
+ var srcs={};(Z.src?srcs[Z.src]=1:0);
+ var h='<div class="card"><h2>المشوار جوّه '+esc(z)+': من '+esc(startName)+' لـ '+esc(post?nodeName(S.dest):toN)+'</h2>'+
+  '<div class="sum"><div class="box"><b>'+Math.round(r.min+extra)+'</b><span>دقيقة (تقديري)</span></div>'+
+  '<div class="box"><b>'+vehicles+'</b><span>مركبة</span></div>'+
+  '<div class="box"><b>'+(hasFare?MW.money(fare):'—')+'</b><span>'+(hasFare?'أجرة معروفة':'الأجرة مش معلنة')+'</span></div></div>'+
+  '<p class="muted" style="margin-top:8px">دي خطوط جوّه المدينة (مش بين المدن). الوقت محسوب بعدد المحطات ومتوسط الزمن، فخُده تقديري.</p></div>';
+ var body='';
+ if(pre){body+='<div class="leg"><div class="ic">🛺</div><div class="bd"><div class="t">من '+esc(nodeName(S.start))+' لموقف '+esc(fromN)+'</div>'+
+  '<div class="d">توك توك أو ميكروباص — تقديري، أكّد من السواق</div><div class="meta"><span class="tag warn">تقديري</span></div></div></div>';}
+ legs.forEach(function(e){
+  var a=nodeName(e.a),b=nodeName(e.b);
+  var t='اركب '+esc(icLineLabel(e))+' من '+esc(a)+' لـ '+esc(b);
+  var d=(e.stops&&e.stops>2?'حوالي '+(e.stops-1)+' محطة/موقف على الخط':'مشوار قصير على نفس الخط');
+  var tags='<span class="tag">'+(MW.ICMODE[e.m]||'')+'</span>';
+  tags+=e.f?'<span class="tag fare">'+MW.money(e.f)+'</span>':'<span class="tag">الأجرة مش معلنة</span>';
+  tags+='<span class="tag ok">من مصدر</span>';
+  body+='<div class="leg"><div class="ic">'+(MW.ICIC[e.m]||'🚐')+'</div><div class="bd"><div class="t">'+t+'</div>'+
+   '<div class="d">'+esc(d)+'</div><div class="meta">'+tags+'</div></div></div>';
+ });
+ if(post){body+='<div class="leg"><div class="ic">🛺</div><div class="bd"><div class="t">من موقف '+esc(toN)+' لـ '+esc(nodeName(S.dest))+'</div>'+
+  '<div class="d">توك توك أو ميكروباص — تقديري، أكّد من السواق</div><div class="meta"><span class="tag warn">تقديري</span></div></div></div>';}
+ var arrive='<div class="leg"><div class="ic">🏁</div><div class="bd"><div class="t">وصلت '+esc(post?nodeName(S.dest):toN)+'</div>'+
+  '<div class="d">'+esc(z)+'</div></div></div>';
+ var srcList=Object.keys(srcs).filter(function(k){return D.sources[k]&&D.sources[k].u;})
+  .map(function(k){return '<a href="'+D.sources[k].u+'" target="_blank" rel="noopener">'+esc(D.sources[k].t)+'</a>';}).join('');
+ el('result').innerHTML=h+'<div class="card">'+body+arrive+'</div>'+
+  (srcList?'<div class="card srcs"><h2>المصادر</h2>'+srcList+'</div>':'')+
+  '<div class="card"><button class="btn ghost" onclick="UI.copy()">انسخ خطوات المشوار</button></div>';
+ S.route={edges:legs,min:r.min+extra,ic:z};
+ saveRecent({from:startName,to:(post?nodeName(S.dest):toN),sum:Math.round(r.min+extra)+' دقيقة'+(hasFare?' — '+MW.money(fare):'')});
+ if(el('recent'))showRecent();
+ el('result').scrollIntoView({behavior:'smooth',block:'start'});
+}
 function legText(e){
  var a=nodeName(e.a),b=nodeName(e.b),A=MW.NODES[e.a];
+ if(e.zone&&e.m!=='tuk'&&e.m!=='walk'){
+  return {t:'اركب '+icLineLabel(e)+' من '+a+' لـ '+b,d:(MW.ICMODE[e.m]||'')+' — '+(e.stops&&e.stops>2?((e.stops-1)+' محطة/موقف'):'مشوار قصير')};
+ }
  if(e.m==='walk')return {t:'امشي لـ '+b,d:'حوالي '+Math.round(e.km*1000)+' متر'};
  if(e.m==='tuk')return {t:'توك توك / مشي لـ '+b,d:'حوالي '+e.km+' كم — '+a};
  if(e.m==='train'){var via=e.via&&e.via.length?' — بيعدي بـ: '+e.via.join('، '):'';
@@ -325,7 +487,8 @@ function legText(e){
   return {t:t,d:d+(e.km?' — '+e.km+' كم':'')};}
  return {t:'اركب '+MODEN[e.m]+' لـ '+b,d:a};
 }
-function mapLink(k){var n=MW.NODES[k];if(!n||!n.lat)return '';
+function mapLink(k){var n=MW.NODES[k];if(!n)return '';
+ if(!n.lat)return '<a class="tag" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(n.n+(n.zone?' '+n.zone:''))+'" data-src="google">📍 على الخريطة</a>';
  return '<a class="tag" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat='+n.lat+'&mlon='+n.lng+'#map=17/'+n.lat+'/'+n.lng+'">📍 مكانها على الخريطة</a>';}
 function renderRoute(r){
  var legs=r.edges,total=r.edges.reduce(function(s,e){return s+(e.f||0);},0);
@@ -454,12 +617,30 @@ function drawSt(q){
  el('stcount').innerHTML=c+' وجهة مباشرة معروفة من الموقف ده. <b>الموقف ده بيروح أماكن أكتر — دي اللي عندنا مصدر بيها.</b>';
 }
 function renderLines(){
- var h='<div class="card"><h2>خطوط السرفيس الداخلي — العاشر من رمضان</h2>'+
- '<p class="muted">كل الخطوط بتبدأ وتنتهي عند الموقف الجديد (بجوار مستشفى الجامعة). النص من دليل منشور، وأي تغيير في الخط بيعرف من الموقف.</p></div><div class="card">';
- D.lines10.forEach(function(l){
-  h+='<div class="lineItem"><b>'+esc(l.n)+'</b><p>'+esc(l.stops.join(' ← '))+'</p></div>';});
- h+='</div>';
+ var zs=Object.keys(D.intracity||{});
+ var h='<div class="card"><h2>الخطوط الداخلية للمدن</h2>'+
+ '<p class="muted">دي خطوط جوّه المدن (مش بين المدن). القاهرة الكبرى والإسكندرية من قاعدة خطوط منشورة، والعاشر من رمضان من دليل السرفيس الداخلي، والمنصورة من إعلانات المحافظة. أي مدينة خطوطها مش منشورة مش بنخترع لها خطوط.</p>'+
+ '<input type="search" id="lq" placeholder="دوّر على خط أو موقف جوه المدن" oninput="UI.lineFilter()"></div>';
+ zs.forEach(function(z){var Z=D.intracity[z];
+  h+='<div class="card" style="padding:10px 14px"><b>'+esc(z)+'</b><div class="muted" style="font-size:13px">'+
+   ((Z.routes||[]).length?Z.routes.length+' خط داخلي · ':'')+Z.stops.length+' موقف/محطة'+(Z.hub?' · الرئيسي: '+esc(Z.hub):'')+
+   ((Z.routes||[]).length?'':' — الخطوط الداخلية هنا مش منشورة، فبنقولها بصراحة')+'</div></div>';});
+ h+='<div class="card" id="llist"></div>';
  el('app').innerHTML=h;
+ S.linesList=[];
+ zs.forEach(function(z){var Z=D.intracity[z];(Z.routes||[]).forEach(function(r){
+  S.linesList.push({z:z,m:r[0],lab:r[1]||'',f:r[3]||null,stops:r[2].map(function(i){return Z.stops[i];})});});});
+ drawLines('');
+}
+function drawLines(q){
+ var n=MW.norm(q||''),out='',c=0;
+ for(var i=0;i<(S.linesList||[]).length&&c<30;i++){
+  var L=S.linesList[i];
+  if(n&&MW.norm(L.lab+' '+L.z+' '+L.stops.join(' ')).indexOf(n)<0)continue;
+  c++;
+  out+='<div class="lineItem"><b>'+esc(L.z)+' — '+esc(L.lab||MW.ICMODE[L.m]||'خط')+'</b><p>'+esc(L.stops.slice(0,14).join(' ← '))+(L.stops.length>14?' …':'')+'</p></div>';
+ }
+ el('llist').innerHTML=(c?'<div class="muted" style="margin-bottom:8px">'+c+' خط'+(c>=30?' (الأول ٣٠)':'')+'</div>':'<p class="muted">مفيش خط مطابق. جرّب اسم موقف أو رقم خط.</p>')+out;
 }
 function renderCover(){
  var byGov={};D.cities.forEach(function(c){(byGov[c.g]=byGov[c.g]||[]).push(c);});
@@ -467,7 +648,9 @@ function renderCover(){
   return '<div class="lineItem"><b>'+esc(g)+'</b><p>'+byGov[g].map(function(c){return esc(c.n);}).join(' · ')+'</p></div>';}).join('');
  var srcs=Object.keys(D.sources).filter(function(k){return D.sources[k].u;})
   .map(function(k){return '<a href="'+D.sources[k].u+'" target="_blank" rel="noopener">'+esc(D.sources[k].t)+'</a>';}).join('');
- el('app').innerHTML='<div class="card"><h2>التغطية</h2><p class="muted">'+(D.cities.length+P.length).toLocaleString('ar-EG')+' وجهة ('+D.cities.length+' مدينة ومركز + '+P.length.toLocaleString('ar-EG')+' قرية وبلدة) في '+Object.keys(byGov).length+' محافظة، و'+D.stations.length+' موقف. الخطوط المتأكد منها بس هي اللي بتتحسب من غير علامة، وأي خطوة من غير مصدر بتظهر بـ«مش متأكد».</p></div>'+
+ el('app').innerHTML='<div class="card"><h2>التغطية</h2><p class="muted">'+(D.cities.length+P.length).toLocaleString('ar-EG')+' وجهة ('+D.cities.length+' مدينة ومركز + '+P.length.toLocaleString('ar-EG')+' قرية وبلدة) في '+Object.keys(byGov).length+' محافظة، و'+D.stations.length+' موقف.'+
+  (Object.keys(D.intracity||{}).length?' ومعاهم خطوط جوّه المدن: '+Object.keys(D.intracity).map(function(z){return esc(z)+' ('+((D.intracity[z].routes||[]).length||0)+' خط)';}).join(' · ')+'.':'')+
+  ' الخطوط المتأكد منها بس هي اللي بتتحسب من غير علامة، وأي خطوة من غير مصدر بتظهر بـ«مش متأكد» أو «تقديري».</p></div>'+
  '<div class="card">'+rows+'</div><div class="card srcs"><h2>المصادر</h2>'+srcs+'</div>';
 }
 function nearestPlace(lat,lng,maxKm){var best=null,bd=maxKm||3;for(var i=0;i<P.length;i++){
@@ -495,25 +678,38 @@ window.UI={
  stFilter:function(){drawSt(el('stq').value);},
  goFromStation:function(k){S.dest=k;S.destPl=null;S.pick=0;S.opts=[];UI.tab('route');if(S.start)go();},
  pickOpt:function(i){S.pick=i;S.route=S.opts[i].r;renderRoute(S.opts[i].r);},
+ lineFilter:function(){drawLines(el('lq').value);},
  copy:copyRoute,replay:function(i){
   var list=JSON.parse(localStorage.getItem('mw_recent')||'[]'),r=list[i];if(!r)return;
   S.destPl=null;S.pick=0;S.route=null;S.opts=[];
   var fc=D.cities.filter(function(c){return c.n===r.from;})[0];
   if(fc){S.start='c:'+fc.n;S.startLabel=fc.n;S.geo=null;}
+  else{var sk=icFind(r.from);if(sk){S.start=sk;S.startLabel=r.from;S.geo=null;}}
   var dc=D.cities.filter(function(c){return c.n===r.to;})[0];
   if(dc){S.dest='c:'+dc.n;}
-  renderHome();if(dc&&S.start)go();
+  else{var dk=icFind(r.to);if(dk)S.dest=dk;}
+  renderHome();if((dc||S.dest)&&S.start)go();
  }
 };
+function icFind(name){
+ var n=MW.norm(name||'');if(!n)return null;
+ var hit=null;
+ Object.keys(MW.IC).forEach(function(z){if(hit)return;var ix=MW.ICIDX[z]||{};
+  if(ix[n]){hit='i:'+z+'|'+ix[n];return;}
+  for(var k in ix){if(k.indexOf(n)>-1||n.indexOf(k)>-1){hit='i:'+z+'|'+ix[k];return;}}});
+ return hit;
+}
 function restoreFromUrl(){
  try{var q=new URLSearchParams(location.search);var to=q.get('to'),from=q.get('from');
   if(from){var c=D.cities.filter(function(x){return x.n===from;})[0];
-   if(c){S.start='c:'+c.n;S.startLabel=c.n;}}
+   if(c){S.start='c:'+c.n;S.startLabel=c.n;}
+   else{var ik=icFind(from);if(ik){S.start=ik;S.startLabel=from;}}}
   if(to){var c2=D.cities.filter(function(x){return x.n===to;})[0];
    if(c2){S.dest='c:'+c2.n;S.destPl=null;}
    else{var pl=P.filter(function(p){return p[0]===to;})[0];
     if(pl){MW.NODES['p:'+pl[0]+'|'+pl[1]]={k:'p:'+pl[0]+'|'+pl[1],n:pl[0],type:'place',lat:pl[2],lng:pl[3],c:D.cities[pl[4]].n};
-     S.dest='p:'+pl[0]+'|'+pl[1];S.destPl=pl;}}}
+     S.dest='p:'+pl[0]+'|'+pl[1];S.destPl=pl;}
+    else{var ik2=icFind(to);if(ik2){S.dest=ik2;S.destPl=null;}}}}
  }catch(e){}}
 function selfTest(){
  try{var pairs=[['s:موقف العاشر الجديد','c:الزقازيق'],['s:موقف العاشر الجديد','c:الإسكندرية'],['s:موقف العاشر الجديد','c:المنيا']];

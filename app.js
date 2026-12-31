@@ -56,9 +56,9 @@ function fare(n){if(n===null||n===undefined)return null;return n;}
 function money(n){return (Math.round(n*100)/100).toString().replace('.',',')+' ج';}
 /* ===== الخطوط الداخلية للمدن ===== */
 var IC=D.intracity||{},ICADJ={},ICIDX={},ICNODES={},ZONEGOVS={};
-var ICMODE={'metro':'مترو','lrt':'قطار كهربائي','mono':'مونوريل','brt':'أتوبيس ترددي','bus':'أتوبيس','mini':'ميني باص','micro':'ميكروباص'};
+var ICMODE={'metro':'مترو','lrt':'قطار كهربائي','mono':'مونوريل','brt':'أتوبيس ترددي','bus':'أتوبيس','mini':'ميني باص','micro':'ميكروباص','tuk':'توك توك','walk':'مشي'};
 var ICSEG={'metro':2,'lrt':2.5,'mono':2,'brt':4,'bus':3,'mini':3,'micro':2.5};
-var ICIC={'metro':'🚇','lrt':'🚊','mono':'🚝','brt':'🚌','bus':'🚌','mini':'🚐','micro':'🚐'};
+var ICIC={'metro':'🚇','lrt':'🚊','mono':'🚝','brt':'🚌','bus':'🚌','mini':'🚐','micro':'🚐','tuk':'🛺','walk':'🚶'};
 function icKey(z,n){return 'i:'+z+'|'+n;}
 function zoneOfCity(n){if(!n)return null;if(D.zonemap&&D.zonemap[n])return D.zonemap[n];if(IC[n])return n;return null;}
 Object.keys(IC).forEach(function(z){
@@ -75,6 +75,14 @@ Object.keys(IC).forEach(function(z){
    (adj[ka]=adj[ka]||[]).push({a:ka,b:kb,m:m,line:lab,f:fare,min:mn,km:null,src:Z.src,c:'c',zone:z});
    (adj[kb]=adj[kb]||[]).push({a:kb,b:ka,m:m,line:lab,f:fare,min:mn,km:null,src:Z.src,c:'c',zone:z});
   }
+ });
+ (Z.districts||[]).forEach(function(d){
+  var a=d.n,b=d.to;
+  if(st.indexOf(a)<0){ix[norm(a)]=a;ICNODES[icKey(z,a)]=1;NODES[icKey(z,a)]={k:icKey(z,a),n:a,zone:z,type:'ic',c:z};}
+  if(st.indexOf(b)<0)return;
+  var ka=icKey(z,a),kb=icKey(z,b);
+  (adj[ka]=adj[ka]||[]).push({a:ka,b:kb,m:'tuk',line:'',f:null,min:8,km:null,src:'access',c:'p',zone:z});
+  (adj[kb]=adj[kb]||[]).push({a:kb,b:ka,m:'tuk',line:'',f:null,min:8,km:null,src:'access',c:'p',zone:z});
  });
  ICADJ[z]=adj;
 });
@@ -163,19 +171,16 @@ function citySearch(q,govFilter){
   var sc=score(MW.norm(c.n),n);if(sc>0)out.push({k:'c:'+c.n,t:c.n,s:c.g+' — مدينة/مركز رئيسي',hub:c.n,sc:sc+5,exact:MW.norm(c.n)===n});});
  (D.areas||[]).forEach(function(x){if(govFilter&&x.c!==govFilter)return;
   var sc3=score(MW.norm(x.n),n);if(sc3>0)out.push({k:'a:'+x.n,t:x.n,s:'منطقة جوّه '+x.c,hub:x.c,sc:sc3+2});});
- var icHits=0;
  var nearZone=null;
  [S.start,S.dest].forEach(function(k){var nn=MW.NODES[k];if(nn&&nn.zone)nearZone=nn.zone;});
  Object.keys(MW.IC).forEach(function(z){
   if(govFilter&&!(MW.ZONEGOVS[z]&&MW.ZONEGOVS[z][govFilter]))return;
-  var ix=MW.ICIDX[z]||{};
-  var boost=(nearZone===z)?14:3;
+  var ix=MW.ICIDX[z]||{},boost=(nearZone===z)?14:3,part=0;
   for(var k in ix){
-   if(icHits>=8)break;
-   var sc4=score(k,n);if(sc4<60)continue;
-   icHits++;
-   out.push({k:'i:'+z+'|'+ix[k],t:ix[k],s:'🚏 خط داخلي — '+z,hub:z,sc:sc4+boost,exact:k===n});
+   if(k!==n){if(part>=6)continue;var sc4=score(k,n);if(sc4<60)continue;part++;
+    out.push({k:'i:'+z+'|'+ix[k],t:ix[k],s:'🚏 خط داخلي — '+z,hub:z,sc:sc4+boost});}
   }
+  if(ix[n])out.push({k:'i:'+z+'|'+ix[n],t:ix[n],s:'🚏 خط داخلي — '+z,hub:z,sc:100+boost+2,exact:true});
  });
  var arr=normArr();
  for(var i=0;i<P.length;i++){
@@ -409,13 +414,15 @@ function goIntra(z){
  var Z=MW.IC[z]||{},hub=Z.hub;
  var fromN=MW.icStopName(z,S.start),toN=MW.icStopName(z,S.dest);
  var pre=false,post=false;
+ var r=(fromN&&toN)?MW.routeIC(z,fromN,toN):null;
+ if(r&&r.edges&&r.edges.length){r.edges=MW.mergeIC(r.edges);renderIntra(z,fromN,toN,r,false,false);return;}
+ var fb=MW.route(S.start,S.dest,{});
+ if(fb&&fb.edges&&fb.edges.length){fb.edges=mergeTrain(fb.edges);S.route=fb;S.opts=[];S.pick=0;renderRoute(fb);return;}
  if(!fromN&&hub){fromN=hub;pre=true;}
  if(!toN&&hub){toN=hub;post=true;}
- var r=(fromN&&toN)?MW.routeIC(z,fromN,toN):null;
+ r=(fromN&&toN)?MW.routeIC(z,fromN,toN):null;
  if(r&&r.edges&&r.edges.length)r.edges=MW.mergeIC(r.edges);
  if(!r||(!r.edges.length&&fromN!==toN)){
-  var fb=MW.route(S.start,S.dest,{});
-  if(fb&&fb.edges&&fb.edges.length){fb.edges=mergeTrain(fb.edges);S.route=fb;S.opts=[];S.pick=0;renderRoute(fb);return;}
   var hasLines=(Z.routes||[]).length>0;
   el('result').innerHTML='<div class="card"><h2>مفيش خط موثّق جوّه '+esc(z)+'</h2>'+
    '<p class="muted">'+(hasLines?'في '+esc(z)+' عندنا '+Z.routes.length+' خط داخلي موثّق، بس مفيش منهم خط بيوصل '+esc(nodeName(S.start))+' بـ '+esc(nodeName(S.dest))+' على طول.':'خطوط السرفيس الداخلية في '+esc(z)+' مش منشورة على النت، فمش هنخترعها.')+'</p>'+
@@ -452,7 +459,7 @@ function renderIntra(z,fromN,toN,r,pre,post){
   var d=(e.stops&&e.stops>2?'حوالي '+(e.stops-1)+' محطة/موقف على الخط':'مشوار قصير على نفس الخط');
   var tags='<span class="tag">'+(MW.ICMODE[e.m]||'')+'</span>';
   tags+=e.f?'<span class="tag fare">'+MW.money(e.f)+'</span>':'<span class="tag">الأجرة مش معلنة</span>';
-  tags+='<span class="tag ok">من مصدر</span>';
+  tags+=e.c==='p'?'<span class="tag warn">تقديري</span>':'<span class="tag ok">من مصدر</span>';
   body+='<div class="leg"><div class="ic">'+(MW.ICIC[e.m]||'🚐')+'</div><div class="bd"><div class="t">'+t+'</div>'+
    '<div class="d">'+esc(d)+'</div><div class="meta">'+tags+'</div></div></div>';
  });
@@ -476,7 +483,7 @@ function legText(e){
   return {t:'اركب '+icLineLabel(e)+' من '+a+' لـ '+b,d:(MW.ICMODE[e.m]||'')+' — '+(e.stops&&e.stops>2?((e.stops-1)+' محطة/موقف'):'مشوار قصير')};
  }
  if(e.m==='walk')return {t:'امشي لـ '+b,d:'حوالي '+Math.round(e.km*1000)+' متر'};
- if(e.m==='tuk')return {t:'توك توك / مشي لـ '+b,d:'حوالي '+e.km+' كم — '+a};
+ if(e.m==='tuk')return {t:'توك توك / مشي لـ '+b,d:(e.km?('حوالي '+e.km+' كم — '+a):('من '+a+' — تقديري'))};
  if(e.m==='train'){var via=e.via&&e.via.length?' — بيعدي بـ: '+e.via.join('، '):'';
   return {t:'اركب القطر لـ '+b,d:'من محطة القطارات في '+a+' — '+e.km+' كم'+via+' (راجع المواعيد في المحطة)'};}
  if(e.m==='micro'){
